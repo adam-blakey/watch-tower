@@ -15,7 +15,7 @@ class CommandsController extends Controller
 {
     public function index(Project $project, Request $request, CommandStats $stats): Response
     {
-        $range = TimeRange::fromLabel($request->string('range', '1h')->toString());
+        $range = TimeRange::fromLabel($request->string('range', '24h')->toString());
         $environments = EnvironmentFilter::fromRequest($request, $project);
         $search = trim($request->string('search')->toString()) ?: null;
         $sort = $request->string('sort')->toString() ?: null;

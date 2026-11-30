@@ -29,9 +29,9 @@ class RequestStats
      *   buckets: list<array{bucket:string,success:int,client_error:int,server_error:int,avg_duration:float|null,p95_duration:float|null}>
      * }
      */
-    public function summary(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $userId = null): array
+    public function summary(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $userId = null, ?string $status = null): array
     {
-        $base = $this->baseQuery($project, $range, $environments, $userId);
+        $base = $this->baseQuery($project, $range, $environments, $userId, $status);
 
         $stats = (clone $base)
             ->selectRaw('COUNT(*) AS total')
@@ -61,16 +61,16 @@ class RequestStats
                 'avg_ms' => $stats?->avg_duration !== null ? (float) $stats->avg_duration : null,
                 'p95_ms' => $this->percentile($durations, 0.95),
             ],
-            'buckets' => $this->buckets($project, $range, $environments, $userId),
+            'buckets' => $this->buckets($project, $range, $environments, $userId, $status),
         ];
     }
 
     /**
      * @return list<array{method:string,uri:string,route_name:string|null,route_action:string|null,success:int,client_error:int,server_error:int,total:int,avg_ms:float|null,p95_ms:float|null}>
      */
-    public function routes(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $userId = null, ?string $search = null): array
+    public function routes(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $userId = null, ?string $search = null, ?string $status = null): array
     {
-        $base = $this->baseQuery($project, $range, $environments, $userId);
+        $base = $this->baseQuery($project, $range, $environments, $userId, $status);
 
         if ($search !== null && $search !== '') {
             $like = '%'.$search.'%';
@@ -91,7 +91,7 @@ class RequestStats
             ->groupBy('method', 'uri')
             ->get();
 
-        $durationsPerKey = $this->durationsByRoute($project, $range, $environments, $userId, $search);
+        $durationsPerKey = $this->durationsByRoute($project, $range, $environments, $userId, $search, $status);
 
         return $rows
             ->map(function ($row) use ($durationsPerKey) {
@@ -128,9 +128,9 @@ class RequestStats
      *   recent: list<array{id:string,lazy_loads:int|null,hydrated_models:int|null,status_code:int|null,duration_ms:int|null,stages: array{bootstrap: float|null, before_middleware: float|null, action: float|null, render: float|null, after_middleware: float|null, sending: float|null, terminating: float|null},occurred_at:string|null,user_identifier:string|null}>
      * }|null
      */
-    public function routeDetail(Project $project, TimeRange $range, EnvironmentFilter $environments, string $method, string $uri, ?string $userId = null): ?array
+    public function routeDetail(Project $project, TimeRange $range, EnvironmentFilter $environments, string $method, string $uri, ?string $userId = null, ?string $status = null): ?array
     {
-        $base = $this->baseQuery($project, $range, $environments, $userId)
+        $base = $this->baseQuery($project, $range, $environments, $userId, $status)
             ->where('method', $method)
             ->where('uri', $uri);
 
@@ -206,7 +206,7 @@ class RequestStats
                 'avg_ms' => $stats?->avg_ms !== null ? (float) $stats->avg_ms : null,
                 'p95_ms' => $this->percentile($durations, 0.95),
             ],
-            'buckets' => $this->buckets($project, $range, $environments, $userId, $method, $uri),
+            'buckets' => $this->buckets($project, $range, $environments, $userId, $status, $method, $uri),
             'recent' => $recent,
         ];
     }
@@ -236,9 +236,10 @@ class RequestStats
     }
 
     /**
+     * @param  'success'|'client_error'|'server_error'|null  $status  Limit to one status class, matching the totals' CASE buckets.
      * @return Builder<Trace>
      */
-    private function baseQuery(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $userId): Builder
+    private function baseQuery(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $userId, ?string $status = null): Builder
     {
         $query = Trace::query()
             ->excludingStubs()
@@ -250,19 +251,26 @@ class RequestStats
             $query->where('user_identifier', $userId);
         }
 
+        match ($status) {
+            'success' => $query->where('status_code', '<', 400),
+            'client_error' => $query->where('status_code', '>=', 400)->where('status_code', '<', 500),
+            'server_error' => $query->where('status_code', '>=', 500),
+            default => null,
+        };
+
         return $query;
     }
 
     /**
      * @return list<array{bucket:string,success:int,client_error:int,server_error:int,avg_duration:float|null,p95_duration:float|null}>
      */
-    private function buckets(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $userId, ?string $method = null, ?string $uri = null): array
+    private function buckets(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $userId, ?string $status = null, ?string $method = null, ?string $uri = null): array
     {
         $bucketCount = 60;
         $totalSeconds = max(1, $range->from->diffInSeconds($range->to));
         $bucketSeconds = max(1, intdiv($totalSeconds, $bucketCount));
 
-        $query = $this->baseQuery($project, $range, $environments, $userId);
+        $query = $this->baseQuery($project, $range, $environments, $userId, $status);
         if ($method !== null) {
             $query->where('method', $method);
         }
@@ -323,9 +331,9 @@ class RequestStats
     /**
      * @return array<string, list<int>>
      */
-    private function durationsByRoute(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $userId, ?string $search): array
+    private function durationsByRoute(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $userId, ?string $search, ?string $status = null): array
     {
-        $query = $this->baseQuery($project, $range, $environments, $userId)->whereNotNull('duration_ms');
+        $query = $this->baseQuery($project, $range, $environments, $userId, $status)->whereNotNull('duration_ms');
 
         if ($search !== null && $search !== '') {
             $like = '%'.$search.'%';

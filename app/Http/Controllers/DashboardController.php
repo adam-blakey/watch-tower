@@ -35,7 +35,7 @@ class DashboardController extends Controller
 
     public function show(Project $project, Request $request, DashboardStats $stats): Response
     {
-        $range = TimeRange::fromLabel($request->string('range', '1h')->toString());
+        $range = TimeRange::fromLabel($request->string('range', '24h')->toString());
         $environments = EnvironmentFilter::fromRequest($request, $project);
 
         return Inertia::render('projects/dashboard', [

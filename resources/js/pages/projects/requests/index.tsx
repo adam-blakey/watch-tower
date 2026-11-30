@@ -127,8 +127,11 @@ type Props = {
         search: string | null;
         route_method: string | null;
         route_uri: string | null;
+        status: StatusFilter | null;
     };
 };
+
+type StatusFilter = 'success' | 'client_error' | 'server_error';
 
 type SortKey =
     | 'method'
@@ -261,7 +264,11 @@ export default function RequestsIndex({
 
             <div className="space-y-6 px-6 py-6">
                 <div className="grid gap-6 lg:grid-cols-2">
-                    <RequestsCard summary={summary} />
+                    <RequestsCard
+                        summary={summary}
+                        status={filters.status}
+                        onStatusChange={(status) => updateQuery({ status })}
+                    />
                     <DurationCard summary={summary} />
                 </div>
 
@@ -454,7 +461,18 @@ export default function RequestsIndex({
     );
 }
 
-function RequestsCard({ summary }: { summary: Summary }) {
+function RequestsCard({
+    summary,
+    status,
+    onStatusChange,
+}: {
+    summary: Summary;
+    status: StatusFilter | null;
+    onStatusChange: (status: StatusFilter | null) => void;
+}) {
+    const toggle = (value: StatusFilter) =>
+        onStatusChange(status === value ? null : value);
+
     const { totals, buckets } = summary;
     const data = buckets.map((b) => ({
         time: formatTime(b.bucket),
@@ -486,16 +504,22 @@ function RequestsCard({ summary }: { summary: Summary }) {
                         label="1/2/3XX"
                         value={formatNumber(totals.success)}
                         accent="text-emerald-600 dark:text-emerald-400"
+                        active={status === 'success'}
+                        onClick={() => toggle('success')}
                     />
                     <Stat
                         label="4XX"
                         value={formatNumber(totals.client_error)}
                         accent="text-amber-600 dark:text-amber-400"
+                        active={status === 'client_error'}
+                        onClick={() => toggle('client_error')}
                     />
                     <Stat
                         label="5XX"
                         value={formatNumber(totals.server_error)}
                         accent="text-rose-600 dark:text-rose-400"
+                        active={status === 'server_error'}
+                        onClick={() => toggle('server_error')}
                     />
                 </div>
 
@@ -1065,18 +1089,41 @@ function Stat({
     label,
     value,
     accent,
+    active = false,
+    onClick,
 }: {
     label: string;
     value: string;
     accent: string;
+    active?: boolean;
+    onClick?: () => void;
 }) {
-    return (
-        <div>
+    const content = (
+        <>
             <div className="text-[10px] tracking-wider text-muted-foreground uppercase">
                 {label}
             </div>
             <div className={cn('text-base font-semibold', accent)}>{value}</div>
-        </div>
+        </>
+    );
+
+    if (!onClick) {
+        return <div>{content}</div>;
+    }
+
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            aria-pressed={active}
+            title={active ? 'Clear filter' : `Show only ${label} requests`}
+            className={cn(
+                '-mx-2 -my-1 cursor-pointer rounded-md px-2 py-1 text-left hover:bg-muted',
+                active && 'bg-muted ring-1 ring-border',
+            )}
+        >
+            {content}
+        </button>
     );
 }
 

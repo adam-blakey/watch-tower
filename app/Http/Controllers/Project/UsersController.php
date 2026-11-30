@@ -17,7 +17,7 @@ class UsersController extends Controller
 {
     public function index(Project $project, Request $request, UserStats $stats): Response
     {
-        $range = TimeRange::fromLabel($request->string('range', '1h')->toString());
+        $range = TimeRange::fromLabel($request->string('range', '24h')->toString());
         $environments = EnvironmentFilter::fromRequest($request, $project);
         $search = trim($request->string('search')->toString()) ?: null;
 
@@ -33,7 +33,7 @@ class UsersController extends Controller
 
     public function show(Project $project, Environment $environment, string $user, Request $request, UserStats $stats): Response
     {
-        $range = TimeRange::fromLabel($request->string('range', '1h')->toString());
+        $range = TimeRange::fromLabel($request->string('range', '24h')->toString());
         $detail = $stats->detail($project, $environment, $user, $range);
 
         if ($detail === null) {
