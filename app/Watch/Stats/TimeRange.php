@@ -14,7 +14,7 @@ final class TimeRange
 
     /**
      * Build a TimeRange from a short label like "15m", "1h", "24h", "7d", "14d", "30d".
-     * Falls back to 1h if the label isn't recognised.
+     * Falls back to 24h if the label isn't recognised.
      */
     public static function fromLabel(string $label): self
     {
@@ -30,9 +30,9 @@ final class TimeRange
             '30d' => $now->subDays(30),
         ];
 
-        $from = $map[$label] ?? $map['1h'];
+        $from = $map[$label] ?? $map['24h'];
 
-        return new self($from, $now, in_array($label, array_keys($map), true) ? $label : '1h');
+        return new self($from, $now, in_array($label, array_keys($map), true) ? $label : '24h');
     }
 
     public function humanLabel(): string

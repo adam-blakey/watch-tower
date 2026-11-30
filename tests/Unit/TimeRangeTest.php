@@ -16,6 +16,6 @@ it('builds a 15m window starting 15 minutes ago', function () {
         ->and($range->humanLabel())->toBe('the last 15 minutes');
 });
 
-it('falls back to 1h for unrecognised labels', function () {
-    expect(TimeRange::fromLabel('nonsense')->label)->toBe('1h');
+it('falls back to 24h for unrecognised labels', function () {
+    expect(TimeRange::fromLabel('nonsense')->label)->toBe('24h');
 });
