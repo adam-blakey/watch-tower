@@ -66,7 +66,7 @@ jobs:
       with:
         php-version: '8.4'
         coverage: none
-        tools: psalm:6
+        tools: psalm:6.21.5
 
     - name: Install Composer dependencies
       run: composer install --no-interaction --no-progress --prefer-dist --no-scripts
@@ -94,7 +94,7 @@ jobs:
         persist-credentials: false
 
     - name: Run Semgrep
-      run: pipx run semgrep scan --config p/php --metrics=off --sarif --output semgrep.sarif
+      run: pipx run --spec semgrep==1.189.0 semgrep scan --config p/php --metrics=off --sarif --output semgrep.sarif
 
     - name: Upload SARIF results to code scanning
       uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
