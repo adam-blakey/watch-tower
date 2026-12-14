@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Watch\Stats\EnvironmentFilter;
 use App\Watch\Stats\MailStats;
+use App\Watch\Stats\StatsCache;
 use App\Watch\Stats\TimeRange;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -23,8 +24,8 @@ class MailController extends Controller
         $page = max(1, (int) $request->integer('page', 1));
 
         return Inertia::render('projects/mail/index', [
-            'summary' => $stats->summary($project, $range, $environments),
-            'mails' => $stats->paginatedMails($project, $range, $environments, $search, $sort, $dir, $page, 25),
+            'summary' => StatsCache::remember('mail.summary', $project, $range, $environments, [], fn () => $stats->summary($project, $range, $environments)),
+            'mails' => StatsCache::remember('mail.list', $project, $range, $environments, [$search, $sort, $dir, $page], fn () => $stats->paginatedMails($project, $range, $environments, $search, $sort, $dir, $page, 25)),
             'selectedRange' => $range->label,
             'filters' => [
                 'search' => $search,

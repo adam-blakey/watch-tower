@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Project;
 use App\Watch\Stats\DashboardStats;
 use App\Watch\Stats\EnvironmentFilter;
+use App\Watch\Stats\StatsCache;
 use App\Watch\Stats\TimeRange;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -39,7 +40,7 @@ class DashboardController extends Controller
         $environments = EnvironmentFilter::fromRequest($request, $project);
 
         return Inertia::render('projects/dashboard', [
-            'stats' => $stats->forProject($project, $range, $environments),
+            'stats' => Inertia::defer(fn () => StatsCache::remember('dashboard', $project, $range, $environments, [], fn () => $stats->forProject($project, $range, $environments))),
             'selectedRange' => $range->label,
         ]);
     }
