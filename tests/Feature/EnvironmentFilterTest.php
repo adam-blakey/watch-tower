@@ -42,9 +42,18 @@ it('filters the requests page by environment', function () {
     Trace::factory()->create(['project_id' => $this->project->id, 'environment_id' => $this->staging->id]);
     Trace::factory()->create(['project_id' => $this->project->id, 'environment_id' => $this->staging->id]);
 
-    $total = fn (array $query = []) => $this->get(route('projects.requests.index', [$this->project, ...$query]))
-        ->assertOk()
-        ->viewData('page')['props']['summary']['totals']['total'];
+    $total = function (array $query = []): int {
+        $count = null;
+
+        $this->get(route('projects.requests.index', [$this->project, ...$query]))
+            ->assertInertia(function (AssertableInertia $page) use (&$count): void {
+                $page->loadDeferredProps(function (AssertableInertia $deferred) use (&$count): void {
+                    $count = $deferred->toArray()['props']['summary']['totals']['total'];
+                });
+            });
+
+        return $count;
+    };
 
     expect($total())->toBe(3)
         ->and($total(['env' => ['production']]))->toBe(1)

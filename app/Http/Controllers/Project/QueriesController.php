@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Watch\Stats\EnvironmentFilter;
 use App\Watch\Stats\QueryStats;
+use App\Watch\Stats\StatsCache;
 use App\Watch\Stats\TimeRange;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -24,9 +25,9 @@ class QueriesController extends Controller
         $page = max(1, (int) $request->integer('page', 1));
 
         return Inertia::render('projects/queries/index', [
-            'summary' => $stats->summary($project, $range, $environments, connection: $connection),
-            'queries' => $stats->paginatedQueries($project, $range, $environments, $search, $sort, $dir, $page, 25, connection: $connection),
-            'connections' => $stats->connections($project, $range, $environments, $connection),
+            'summary' => StatsCache::remember('queries.summary', $project, $range, $environments, [$connection], fn () => $stats->summary($project, $range, $environments, connection: $connection)),
+            'queries' => StatsCache::remember('queries.list', $project, $range, $environments, [$search, $sort, $dir, $page, $connection], fn () => $stats->paginatedQueries($project, $range, $environments, $search, $sort, $dir, $page, 25, connection: $connection)),
+            'connections' => StatsCache::remember('queries.connections', $project, $range, $environments, [$connection], fn () => $stats->connections($project, $range, $environments, $connection)),
             'selectedRange' => $range->label,
             'filters' => [
                 'search' => $search,

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Environment;
 use App\Models\Project;
 use App\Watch\Stats\EnvironmentFilter;
+use App\Watch\Stats\StatsCache;
 use App\Watch\Stats\TimeRange;
 use App\Watch\Stats\UserStats;
 use Illuminate\Http\Request;
@@ -22,8 +23,8 @@ class UsersController extends Controller
         $search = trim($request->string('search')->toString()) ?: null;
 
         return Inertia::render('projects/users/index', [
-            'summary' => $stats->summary($project, $range, $environments),
-            'users' => $stats->list($project, $range, $environments, $search),
+            'summary' => StatsCache::remember('users.summary', $project, $range, $environments, [], fn () => $stats->summary($project, $range, $environments)),
+            'users' => StatsCache::remember('users.list', $project, $range, $environments, [$search], fn () => $stats->list($project, $range, $environments, $search)),
             'selectedRange' => $range->label,
             'filters' => [
                 'search' => $search,

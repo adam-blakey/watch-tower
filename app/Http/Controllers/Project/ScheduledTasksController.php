@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Watch\Stats\EnvironmentFilter;
 use App\Watch\Stats\ScheduledTaskStats;
+use App\Watch\Stats\StatsCache;
 use App\Watch\Stats\TimeRange;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -23,8 +24,8 @@ class ScheduledTasksController extends Controller
         $page = max(1, (int) $request->integer('page', 1));
 
         return Inertia::render('projects/scheduled-tasks/index', [
-            'summary' => $stats->summary($project, $range, $environments),
-            'tasks' => $stats->paginatedTasks($project, $range, $environments, $search, $sort, $dir, $page, 25),
+            'summary' => StatsCache::remember('scheduled-tasks.summary', $project, $range, $environments, [], fn () => $stats->summary($project, $range, $environments)),
+            'tasks' => StatsCache::remember('scheduled-tasks.list', $project, $range, $environments, [$search, $sort, $dir, $page], fn () => $stats->paginatedTasks($project, $range, $environments, $search, $sort, $dir, $page, 25)),
             'selectedRange' => $range->label,
             'filters' => [
                 'search' => $search,

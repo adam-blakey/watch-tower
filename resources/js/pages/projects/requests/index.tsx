@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { Deferred, router } from '@inertiajs/react';
 import {
     ArrowDown,
     ArrowUp,
@@ -118,7 +118,7 @@ type RouteDetail = {
 type EndUser = { id: string; email: string | null; count: number };
 
 type Props = {
-    summary: Summary;
+    summary?: Summary;
     routes: RouteRow[];
     users: EndUser[];
     routeDetail: RouteDetail | null;
@@ -287,14 +287,32 @@ export default function RequestsIndex({
             />
 
             <div className="space-y-6 px-6 py-6">
-                <div className="grid gap-6 lg:grid-cols-2">
-                    <RequestsCard
-                        summary={summary}
-                        status={filters.status}
-                        onStatusChange={(status) => updateQuery({ status })}
-                    />
-                    <DurationCard summary={summary} />
-                </div>
+                <Deferred
+                    data="summary"
+                    fallback={
+                        <div
+                            className="grid gap-6 lg:grid-cols-2"
+                            aria-busy="true"
+                            aria-label="Loading request charts"
+                        >
+                            <div className="h-80 animate-pulse rounded-xl bg-muted" />
+                            <div className="h-80 animate-pulse rounded-xl bg-muted" />
+                        </div>
+                    }
+                >
+                    {summary && (
+                        <div className="grid gap-6 lg:grid-cols-2">
+                            <RequestsCard
+                                summary={summary}
+                                status={filters.status}
+                                onStatusChange={(status) =>
+                                    updateQuery({ status })
+                                }
+                            />
+                            <DurationCard summary={summary} />
+                        </div>
+                    )}
+                </Deferred>
 
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">

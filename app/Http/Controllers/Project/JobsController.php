@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Watch\Stats\EnvironmentFilter;
 use App\Watch\Stats\JobStats;
+use App\Watch\Stats\StatsCache;
 use App\Watch\Stats\TimeRange;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -23,8 +24,8 @@ class JobsController extends Controller
         $page = max(1, (int) $request->integer('page', 1));
 
         return Inertia::render('projects/jobs/index', [
-            'summary' => $stats->summary($project, $range, $environments),
-            'jobs' => $stats->paginatedJobs($project, $range, $environments, $search, $sort, $dir, $page, 25),
+            'summary' => StatsCache::remember('jobs.summary', $project, $range, $environments, [], fn () => $stats->summary($project, $range, $environments)),
+            'jobs' => StatsCache::remember('jobs.list', $project, $range, $environments, [$search, $sort, $dir, $page], fn () => $stats->paginatedJobs($project, $range, $environments, $search, $sort, $dir, $page, 25)),
             'selectedRange' => $range->label,
             'filters' => [
                 'search' => $search,
