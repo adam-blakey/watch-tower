@@ -301,6 +301,7 @@ function DurationPanel({ activity }: { activity: DashboardStats['activity'] }) {
                         <Line
                             type="monotone"
                             dataKey="avg"
+                            connectNulls
                             stroke="#6366f1"
                             strokeWidth={2}
                             dot={false}
@@ -308,6 +309,7 @@ function DurationPanel({ activity }: { activity: DashboardStats['activity'] }) {
                         <Line
                             type="monotone"
                             dataKey="p95"
+                            connectNulls
                             stroke="#8b5cf6"
                             strokeWidth={2}
                             dot={false}
