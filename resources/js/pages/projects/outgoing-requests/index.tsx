@@ -567,8 +567,8 @@ function DurationCard({ summary }: { summary: Summary }) {
     const { totals, buckets } = summary;
     const data = buckets.map((b) => ({
         time: formatTime(b.bucket),
-        avg: b.avg_duration ?? 0,
-        p95: b.p95_duration ?? 0,
+        avg: b.avg_duration,
+        p95: b.p95_duration,
     }));
 
     return (
@@ -638,12 +638,15 @@ function DurationCard({ summary }: { summary: Summary }) {
                             <Tooltip
                                 contentStyle={tooltipStyle}
                                 formatter={(value) =>
-                                    `${Number(value).toFixed(2)} ms`
+                                    value == null
+                                        ? '—'
+                                        : `${Number(value).toFixed(2)} ms`
                                 }
                             />
                             <Line
                                 type="monotone"
                                 dataKey="avg"
+                                connectNulls
                                 stroke="#9ca3af"
                                 strokeWidth={1.5}
                                 dot={false}
@@ -651,6 +654,7 @@ function DurationCard({ summary }: { summary: Summary }) {
                             <Line
                                 type="monotone"
                                 dataKey="p95"
+                                connectNulls
                                 stroke="#f59e0b"
                                 strokeWidth={1.5}
                                 dot={false}

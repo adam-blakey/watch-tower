@@ -567,8 +567,8 @@ function DurationCard({ summary }: { summary: Summary }) {
     const { duration, buckets } = summary;
     const data = buckets.map((b) => ({
         time: formatTime(b.bucket),
-        avg: b.avg_duration ?? 0,
-        p95: b.p95_duration ?? 0,
+        avg: b.avg_duration,
+        p95: b.p95_duration,
     }));
 
     return (
@@ -636,12 +636,15 @@ function DurationCard({ summary }: { summary: Summary }) {
                             <Tooltip
                                 contentStyle={tooltipStyle}
                                 formatter={(value) =>
-                                    `${Number(value).toFixed(0)} ms`
+                                    value == null
+                                        ? '—'
+                                        : `${Number(value).toFixed(0)} ms`
                                 }
                             />
                             <Line
                                 type="monotone"
                                 dataKey="avg"
+                                connectNulls
                                 stroke="#6366f1"
                                 strokeWidth={2}
                                 dot={{ r: 2, fill: '#6366f1' }}
@@ -650,6 +653,7 @@ function DurationCard({ summary }: { summary: Summary }) {
                             <Line
                                 type="monotone"
                                 dataKey="p95"
+                                connectNulls
                                 stroke="#8b5cf6"
                                 strokeWidth={2}
                                 strokeDasharray="4 2"
@@ -679,8 +683,8 @@ function RouteDetailPanel({
 
     const durData = detail.buckets.map((b) => ({
         time: formatTime(b.bucket),
-        avg: b.avg_duration ?? 0,
-        p95: b.p95_duration ?? 0,
+        avg: b.avg_duration,
+        p95: b.p95_duration,
     }));
 
     return (
@@ -848,12 +852,15 @@ function RouteDetailPanel({
                                         <Tooltip
                                             contentStyle={tooltipStyle}
                                             formatter={(value) =>
-                                                `${Number(value).toFixed(0)} ms`
+                                                value == null
+                                                    ? '—'
+                                                    : `${Number(value).toFixed(0)} ms`
                                             }
                                         />
                                         <Line
                                             type="monotone"
                                             dataKey="avg"
+                                            connectNulls
                                             stroke="#6366f1"
                                             strokeWidth={2}
                                             dot={{ r: 2, fill: '#6366f1' }}
@@ -861,6 +868,7 @@ function RouteDetailPanel({
                                         <Line
                                             type="monotone"
                                             dataKey="p95"
+                                            connectNulls
                                             stroke="#8b5cf6"
                                             strokeWidth={2}
                                             strokeDasharray="4 2"
