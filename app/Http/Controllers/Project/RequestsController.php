@@ -26,18 +26,19 @@ class RequestsController extends Controller
         $search = trim($request->string('search')->toString()) ?: null;
         $routeMethod = $request->string('route_method')->toString() ?: null;
         $routeUri = $request->string('route_uri')->toString() ?: null;
+        $excludeHealthChecks = $request->boolean('exclude_health_checks');
         $status = in_array($request->query('status'), self::STATUSES, true) ? $request->query('status') : null;
 
-        $filters = [$range->label, $environments->ids, $userId, $search, $routeMethod, $routeUri, $status];
+        $filters = [$range->label, $environments->ids, $userId, $search, $routeMethod, $routeUri, $status, $excludeHealthChecks];
         $cacheKey = "requests:{$project->id}:".md5(serialize($filters));
 
         // Every stat scans the whole window, so cache briefly in the configured store (Redis when CACHE_STORE=redis).
         $data = Cache::remember($cacheKey, self::CACHE_SECONDS, fn (): array => [
-            'summary' => $stats->summary($project, $range, $environments, $userId, $status),
-            'routes' => $stats->routes($project, $range, $environments, $userId, $search, $status),
+            'summary' => $stats->summary($project, $range, $environments, $userId, $status, $excludeHealthChecks),
+            'routes' => $stats->routes($project, $range, $environments, $userId, $search, $status, $excludeHealthChecks),
             'users' => $stats->topUsers($project, $range, $environments),
             'routeDetail' => $routeMethod !== null && $routeUri !== null
-                ? $stats->routeDetail($project, $range, $environments, $routeMethod, $routeUri, $userId, $status)
+                ? $stats->routeDetail($project, $range, $environments, $routeMethod, $routeUri, $userId, $status, $excludeHealthChecks)
                 : null,
         ]);
 
@@ -50,6 +51,7 @@ class RequestsController extends Controller
                 'route_method' => $routeMethod,
                 'route_uri' => $routeUri,
                 'status' => $status,
+                'exclude_health_checks' => $excludeHealthChecks,
             ],
         ]);
     }

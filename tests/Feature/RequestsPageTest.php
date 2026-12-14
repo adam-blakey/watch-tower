@@ -61,3 +61,27 @@ it('caches the stats for each filter combination', function () {
     $this->get(route('projects.requests.index', [$this->project, 'status' => 'success']))
         ->assertInertia(fn (AssertableInertia $page) => $page->where('summary.totals.total', 0));
 });
+
+it('excludes health checks when asked', function () {
+    Trace::factory()->create([
+        'project_id' => $this->project->id,
+        'environment_id' => $this->project->environments()->sole()->id,
+        'method' => 'GET',
+        'uri' => '/up',
+        'status_code' => 200,
+        'occurred_at' => now()->subHours(12),
+    ]);
+
+    $this->get(route('projects.requests.index', $this->project))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.exclude_health_checks', false)
+            ->where('summary.totals.total', 6)
+            ->has('routes', 2));
+
+    $this->get(route('projects.requests.index', [$this->project, 'exclude_health_checks' => 1]))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.exclude_health_checks', true)
+            ->where('summary.totals.total', 5)
+            ->has('routes', 1)
+            ->where('routes.0.uri', '/orders'));
+});
