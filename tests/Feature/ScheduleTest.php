@@ -23,6 +23,15 @@ it('schedules the daily retention prune without overlap and on one server', func
         ->and($event->onOneServer)->toBeTrue();
 });
 
+it('schedules the hourly request rollups every five minutes without overlap and on one server', function () {
+    $event = scheduledEventFor('watch:rollup');
+
+    expect($event)->not->toBeNull()
+        ->and($event->expression)->toBe('*/5 * * * *')
+        ->and($event->withoutOverlapping)->toBeTrue()
+        ->and($event->onOneServer)->toBeTrue();
+});
+
 it('schedules the daily telescope prune for 48 hours', function () {
     $event = scheduledEventFor('telescope:prune --hours=48');
 

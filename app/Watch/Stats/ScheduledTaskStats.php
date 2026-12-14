@@ -63,11 +63,6 @@ class ScheduledTaskStats
             ->selectRaw('MAX(threshold_ms) AS threshold')
             ->first();
 
-        $durations = (clone $base)
-            ->whereNotNull('duration_ms')
-            ->pluck('duration_ms')
-            ->all();
-
         return [
             'totals' => [
                 'total' => (int) ($stats?->total ?? 0),
@@ -79,7 +74,7 @@ class ScheduledTaskStats
                 'min_ms' => $stats?->min_duration !== null ? (int) $stats->min_duration : null,
                 'max_ms' => $stats?->max_duration !== null ? (int) $stats->max_duration : null,
                 'avg_ms' => $stats?->avg_duration !== null ? (float) $stats->avg_duration : null,
-                'p95_ms' => $this->percentile($durations, 0.95),
+                'p95_ms' => Percentile::of($base, 'duration_ms'),
                 'threshold_ms' => $stats?->threshold !== null ? (int) $stats->threshold : null,
             ],
             'buckets' => $this->buckets($project, $range, $environments, $taskHash),
@@ -110,12 +105,10 @@ class ScheduledTaskStats
             ->groupBy('task', 'task_hash')
             ->get();
 
-        $durationsByTask = $this->durationsByTask($project, $range, $environments, $search);
+        $p95ByTaskHash = Percentile::byGroup($base, 'duration_ms', ['task_hash']);
 
         return $rows
-            ->map(function ($row) use ($durationsByTask) {
-                $durations = $durationsByTask[$row->task_hash] ?? [];
-
+            ->map(function ($row) use ($p95ByTaskHash) {
                 return [
                     'task' => (string) $row->task,
                     'task_hash' => (string) $row->task_hash,
@@ -128,7 +121,7 @@ class ScheduledTaskStats
                     'failed' => (int) $row->failed,
                     'total' => (int) $row->total,
                     'avg_ms' => $row->avg_ms !== null ? (float) $row->avg_ms : null,
-                    'p95_ms' => $this->percentile($durations, 0.95),
+                    'p95_ms' => $p95ByTaskHash[$row->task_hash] ?? null,
                 ];
             })
             ->sortBy('task')
@@ -221,93 +214,10 @@ class ScheduledTaskStats
      */
     private function buckets(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $taskHash = null): array
     {
-        $bucketCount = 60;
-        $totalSeconds = max(1, $range->from->diffInSeconds($range->to));
-        $bucketSeconds = max(1, intdiv($totalSeconds, $bucketCount));
-
-        $rows = $this->baseQuery($project, $range, $environments, $taskHash)
-            ->orderBy('occurred_at')
-            ->get(['status', 'duration_ms', 'occurred_at']);
-
-        $start = $range->from->getTimestamp();
-        $buckets = [];
-
-        for ($i = 0; $i < $bucketCount; $i++) {
-            $buckets[$i] = [
-                'bucket' => CarbonImmutable::createFromTimestamp($start + $i * $bucketSeconds)->toIso8601String(),
-                'processed' => 0,
-                'skipped' => 0,
-                'failed' => 0,
-                'durations' => [],
-            ];
-        }
-
-        foreach ($rows as $row) {
-            $offset = $row->occurred_at->getTimestamp() - $start;
-            $idx = max(0, min($bucketCount - 1, intdiv($offset, $bucketSeconds)));
-
-            if ($row->status === 'failed') {
-                $buckets[$idx]['failed']++;
-            } elseif ($row->status === 'skipped') {
-                $buckets[$idx]['skipped']++;
-            } elseif ($row->status === 'processed') {
-                $buckets[$idx]['processed']++;
-            }
-
-            if ($row->duration_ms !== null) {
-                $buckets[$idx]['durations'][] = (int) $row->duration_ms;
-            }
-        }
-
-        return array_map(function (array $bucket): array {
-            $durations = $bucket['durations'];
-            sort($durations);
-
-            return [
-                'bucket' => $bucket['bucket'],
-                'processed' => $bucket['processed'],
-                'skipped' => $bucket['skipped'],
-                'failed' => $bucket['failed'],
-                'avg_duration' => $durations === [] ? null : array_sum($durations) / count($durations),
-                'p95_duration' => $this->percentile($durations, 0.95),
-            ];
-        }, $buckets);
-    }
-
-    /**
-     * @return array<string, list<int>>
-     */
-    private function durationsByTask(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $search): array
-    {
-        $query = $this->baseQuery($project, $range, $environments)->whereNotNull('duration_ms');
-
-        if ($search !== null && $search !== '') {
-            $query->where('task', 'like', '%'.$search.'%');
-        }
-
-        $buckets = [];
-        $query->orderBy('duration_ms')
-            ->get(['task_hash', 'duration_ms'])
-            ->each(function (ScheduledTaskRun $run) use (&$buckets) {
-                $buckets[$run->task_hash][] = (int) $run->duration_ms;
-            });
-
-        return $buckets;
-    }
-
-    /**
-     * @param  list<int|float>  $values
-     */
-    private function percentile(array $values, float $p): ?float
-    {
-        if ($values === []) {
-            return null;
-        }
-        $sorted = $values;
-        sort($sorted);
-
-        $index = (int) floor($p * (count($sorted) - 1));
-
-        return (float) $sorted[$index];
+        return TimeSeries::buckets($this->baseQuery($project, $range, $environments, $taskHash), $range, [
+            'processed' => "SUM(CASE WHEN status = 'processed' THEN 1 ELSE 0 END)",
+            'skipped' => "SUM(CASE WHEN status = 'skipped' THEN 1 ELSE 0 END)",
+            'failed' => "SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END)",
+        ], 'duration_ms');
     }
 }

@@ -196,7 +196,7 @@ A queue worker must always run in production too. Ingested events are processed 
 
 Each project's `retention_days` is only enforced while the scheduler runs. Run `php artisan schedule:work`, or add a cron entry that calls `php artisan schedule:run` every minute. Without it nothing is pruned and telemetry grows forever.
 
-The scheduler runs `watch:prune` daily, plus `telescope:prune` and `queue:prune-failed`. Try `php artisan watch:prune --dry-run` to see what would be deleted.
+The scheduler runs `watch:prune` daily, plus `telescope:prune` and `queue:prune-failed`. Every five minutes it runs `watch:rollup`, which rolls requests up per hour so the 7, 14 and 30 day request charts on the dashboard and the Requests page stay fast; without it they read every request instead. Try `php artisan watch:prune --dry-run` to see what would be deleted.
 
 The [Docker image](docker.md) runs the scheduler and a queue worker by default. Outside Docker in production, run `php artisan schedule:run` from cron every minute and keep `php artisan queue:work` running under a process manager such as supervisord or systemd.
 

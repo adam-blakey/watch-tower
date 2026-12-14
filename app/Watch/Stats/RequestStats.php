@@ -4,8 +4,8 @@ namespace App\Watch\Stats;
 
 use App\Models\Project;
 use App\Models\Trace;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 
 class RequestStats
 {
@@ -37,6 +37,13 @@ class RequestStats
      */
     public function summary(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $userId = null, ?string $status = null, bool $excludeHealthChecks = false): array
     {
+        $unfiltered = ($userId === null || $userId === '') && $status === null && ! $excludeHealthChecks;
+        $rolledUp = $unfiltered ? RequestRollups::summary($project, $range, $environments) : null;
+
+        if ($rolledUp !== null) {
+            return ['totals' => $rolledUp['totals'], 'duration' => Arr::except($rolledUp['duration'], 'p99_ms'), 'buckets' => $rolledUp['buckets']];
+        }
+
         $base = $this->baseQuery($project, $range, $environments, $userId, $status, $excludeHealthChecks);
 
         $stats = (clone $base)
@@ -49,11 +56,6 @@ class RequestStats
             ->selectRaw('AVG(duration_ms) AS avg_duration')
             ->first();
 
-        $durations = (clone $base)
-            ->whereNotNull('duration_ms')
-            ->pluck('duration_ms')
-            ->all();
-
         return [
             'totals' => [
                 'total' => (int) ($stats?->total ?? 0),
@@ -65,9 +67,9 @@ class RequestStats
                 'min_ms' => $stats?->min_duration !== null ? (int) $stats->min_duration : null,
                 'max_ms' => $stats?->max_duration !== null ? (int) $stats->max_duration : null,
                 'avg_ms' => $stats?->avg_duration !== null ? (float) $stats->avg_duration : null,
-                'p95_ms' => $this->percentile($durations, 0.95),
+                'p95_ms' => Percentile::of($base, 'duration_ms'),
             ],
-            'buckets' => $this->buckets($project, $range, $environments, $userId, $status, excludeHealthChecks: $excludeHealthChecks),
+            'buckets' => $this->buckets($base, $range),
         ];
     }
 
@@ -97,13 +99,10 @@ class RequestStats
             ->groupBy('method', 'uri')
             ->get();
 
-        $durationsPerKey = $this->durationsByRoute($project, $range, $environments, $userId, $search, $status, $excludeHealthChecks);
+        $p95ByRoute = Percentile::byGroup($base, 'duration_ms', ['method', 'uri']);
 
         return $rows
-            ->map(function ($row) use ($durationsPerKey) {
-                $key = $row->method.'|'.$row->uri;
-                $durations = $durationsPerKey[$key] ?? [];
-
+            ->map(function ($row) use ($p95ByRoute) {
                 return [
                     'method' => (string) $row->method,
                     'uri' => (string) $row->uri,
@@ -114,7 +113,7 @@ class RequestStats
                     'server_error' => (int) $row->server_error,
                     'total' => (int) $row->total,
                     'avg_ms' => $row->avg_ms !== null ? (float) $row->avg_ms : null,
-                    'p95_ms' => $this->percentile($durations, 0.95),
+                    'p95_ms' => $p95ByRoute[$row->method.'|'.$row->uri] ?? null,
                 ];
             })
             ->sortBy('uri')
@@ -151,11 +150,6 @@ class RequestStats
             ->selectRaw('SUM(CASE WHEN status_code >= 500 THEN 1 ELSE 0 END) AS server_error')
             ->selectRaw('AVG(duration_ms) AS avg_ms')
             ->first();
-
-        $durations = (clone $base)
-            ->whereNotNull('duration_ms')
-            ->pluck('duration_ms')
-            ->all();
 
         $details = (clone $base)
             ->selectRaw('MAX(route_name) AS route_name')
@@ -210,9 +204,9 @@ class RequestStats
             ],
             'duration' => [
                 'avg_ms' => $stats?->avg_ms !== null ? (float) $stats->avg_ms : null,
-                'p95_ms' => $this->percentile($durations, 0.95),
+                'p95_ms' => Percentile::of($base, 'duration_ms'),
             ],
-            'buckets' => $this->buckets($project, $range, $environments, $userId, $status, $method, $uri, $excludeHealthChecks),
+            'buckets' => $this->buckets($base, $range),
             'recent' => $recent,
         ];
     }
@@ -272,95 +266,17 @@ class RequestStats
     }
 
     /**
+     * @param  Builder<Trace>  $query
      * @return list<array{bucket:string,success:int,client_error:int,server_error:int,avg_duration:float|null,p95_duration:float|null}>
      */
-    private function buckets(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $userId, ?string $status = null, ?string $method = null, ?string $uri = null, bool $excludeHealthChecks = false): array
+    private function buckets(Builder $query, TimeRange $range): array
     {
-        $bucketCount = 60;
-        $totalSeconds = max(1, $range->from->diffInSeconds($range->to));
-        $bucketSeconds = max(1, intdiv($totalSeconds, $bucketCount));
-
-        $query = $this->baseQuery($project, $range, $environments, $userId, $status, $excludeHealthChecks);
-        if ($method !== null) {
-            $query->where('method', $method);
-        }
-        if ($uri !== null) {
-            $query->where('uri', $uri);
-        }
-
-        $rows = $query
-            ->orderBy('occurred_at')
-            ->get(['status_code', 'duration_ms', 'occurred_at']);
-
-        $start = $range->from->getTimestamp();
-        $buckets = [];
-
-        for ($i = 0; $i < $bucketCount; $i++) {
-            $buckets[$i] = [
-                'bucket' => CarbonImmutable::createFromTimestamp($start + $i * $bucketSeconds)->toIso8601String(),
-                'success' => 0,
-                'client_error' => 0,
-                'server_error' => 0,
-                'durations' => [],
-            ];
-        }
-
-        foreach ($rows as $row) {
-            $offset = $row->occurred_at->getTimestamp() - $start;
-            $idx = max(0, min($bucketCount - 1, intdiv($offset, $bucketSeconds)));
-
-            $code = (int) ($row->status_code ?? 0);
-            if ($code >= 500) {
-                $buckets[$idx]['server_error']++;
-            } elseif ($code >= 400) {
-                $buckets[$idx]['client_error']++;
-            } else {
-                $buckets[$idx]['success']++;
-            }
-
-            if ($row->duration_ms !== null) {
-                $buckets[$idx]['durations'][] = (int) $row->duration_ms;
-            }
-        }
-
-        return array_map(function (array $bucket): array {
-            $durations = $bucket['durations'];
-            sort($durations);
-
-            return [
-                'bucket' => $bucket['bucket'],
-                'success' => $bucket['success'],
-                'client_error' => $bucket['client_error'],
-                'server_error' => $bucket['server_error'],
-                'avg_duration' => $durations === [] ? null : array_sum($durations) / count($durations),
-                'p95_duration' => $this->percentile($durations, 0.95),
-            ];
-        }, $buckets);
-    }
-
-    /**
-     * @return array<string, list<int>>
-     */
-    private function durationsByRoute(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $userId, ?string $search, ?string $status = null, bool $excludeHealthChecks = false): array
-    {
-        $query = $this->baseQuery($project, $range, $environments, $userId, $status, $excludeHealthChecks)->whereNotNull('duration_ms');
-
-        if ($search !== null && $search !== '') {
-            $like = '%'.$search.'%';
-            $query->where(function (Builder $sub) use ($like) {
-                $sub->where('uri', 'like', $like)->orWhere('method', 'like', $like)->orWhere('route_name', 'like', $like);
-            });
-        }
-
-        $buckets = [];
-        $query->orderBy('duration_ms')
-            ->get(['method', 'uri', 'duration_ms'])
-            ->each(function (Trace $trace) use (&$buckets) {
-                $key = $trace->method.'|'.$trace->uri;
-                $buckets[$key][] = (int) $trace->duration_ms;
-            });
-
-        return $buckets;
+        // A missing status code charts as a success, as it always has.
+        return TimeSeries::buckets($query, $range, [
+            'success' => 'SUM(CASE WHEN COALESCE(status_code, 0) < 400 THEN 1 ELSE 0 END)',
+            'client_error' => 'SUM(CASE WHEN status_code >= 400 AND status_code < 500 THEN 1 ELSE 0 END)',
+            'server_error' => 'SUM(CASE WHEN status_code >= 500 THEN 1 ELSE 0 END)',
+        ], 'duration_ms');
     }
 
     /**
@@ -382,21 +298,5 @@ class RequestStats
             'sending' => $stage('sending_ms'),
             'terminating' => $stage('terminating_ms'),
         ];
-    }
-
-    /**
-     * @param  list<int|float>  $values
-     */
-    private function percentile(array $values, float $p): ?float
-    {
-        if ($values === []) {
-            return null;
-        }
-        $sorted = $values;
-        sort($sorted);
-
-        $index = (int) floor($p * (count($sorted) - 1));
-
-        return (float) $sorted[$index];
     }
 }

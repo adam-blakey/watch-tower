@@ -4,7 +4,6 @@ namespace App\Watch\Stats;
 
 use App\Models\OutgoingRequest;
 use App\Models\Project;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -30,12 +29,6 @@ class OutgoingRequestStats
             ->selectRaw('AVG(duration_ms) AS avg_duration')
             ->first();
 
-        $durations = (clone $base)
-            ->whereNotNull('duration_ms')
-            ->pluck('duration_ms')
-            ->map(fn ($value) => (float) $value)
-            ->all();
-
         $statusTotals = $this->statusTotals($project, $range, $environments, $host);
 
         return [
@@ -45,7 +38,7 @@ class OutgoingRequestStats
                 'min_ms' => $stats?->min_duration !== null ? (float) $stats->min_duration : null,
                 'max_ms' => $stats?->max_duration !== null ? (float) $stats->max_duration : null,
                 'avg_ms' => $stats?->avg_duration !== null ? (float) $stats->avg_duration : null,
-                'p95_ms' => $this->percentile($durations, 0.95),
+                'p95_ms' => Percentile::of($base, 'duration_ms'),
                 'status' => $statusTotals,
             ],
             'buckets' => $this->buckets($project, $range, $environments, $host),
@@ -110,19 +103,18 @@ class OutgoingRequestStats
             ->groupBy('host')
             ->get();
 
-        $durationsByHost = $this->durationsByHost($project, $range, $environments, $search);
+        $p95ByHost = Percentile::byGroup($base, 'duration_ms', ['host']);
 
         return $rows
-            ->map(function ($row) use ($durationsByHost) {
+            ->map(function ($row) use ($p95ByHost) {
                 $host = (string) $row->host;
-                $durations = $durationsByHost[$host] ?? [];
 
                 return [
                     'host' => $host,
                     'hash' => sha1($host),
                     'count' => (int) $row->total,
                     'avg_ms' => $row->avg_ms !== null ? (float) $row->avg_ms : null,
-                    'p95_ms' => $this->percentile($durations, 0.95),
+                    'p95_ms' => $p95ByHost[$host] ?? null,
                     'failed' => (int) $row->failed_count,
                     '1xx' => (int) $row->s1xx,
                     '2xx' => (int) $row->s2xx,
@@ -150,10 +142,8 @@ class OutgoingRequestStats
             ->where('project_id', $project->id)
             ->tap($environments->apply(...))
             ->whereBetween('occurred_at', [$range->from, $range->to])
-            ->select('host')
-            ->get()
+            ->distinct()
             ->pluck('host')
-            ->unique()
             ->first(fn (string $value) => sha1($value) === $hash);
 
         if ($host === null) {
@@ -246,119 +236,14 @@ class OutgoingRequestStats
      */
     private function buckets(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $host = null): array
     {
-        $bucketCount = 60;
-        $totalSeconds = max(1, $range->from->diffInSeconds($range->to));
-        $bucketSeconds = max(1, intdiv($totalSeconds, $bucketCount));
-
-        $rows = $this->baseQuery($project, $range, $environments, $host)
-            ->orderBy('occurred_at')
-            ->get(['status_code', 'duration_ms', 'occurred_at']);
-
-        $start = $range->from->getTimestamp();
-        $buckets = [];
-
-        for ($i = 0; $i < $bucketCount; $i++) {
-            $buckets[$i] = [
-                'bucket' => CarbonImmutable::createFromTimestamp($start + $i * $bucketSeconds)->toIso8601String(),
-                'count' => 0,
-                '1xx' => 0,
-                '2xx' => 0,
-                '3xx' => 0,
-                '4xx' => 0,
-                '5xx' => 0,
-                'failed' => 0,
-                'durations' => [],
-            ];
-        }
-
-        foreach ($rows as $row) {
-            $offset = $row->occurred_at->getTimestamp() - $start;
-            $idx = max(0, min($bucketCount - 1, intdiv($offset, $bucketSeconds)));
-            $buckets[$idx]['count']++;
-            $bucketKey = $this->statusBucketKey($row->status_code);
-            $buckets[$idx][$bucketKey]++;
-            if ($row->duration_ms !== null) {
-                $buckets[$idx]['durations'][] = (float) $row->duration_ms;
-            }
-        }
-
-        return array_map(function (array $bucket): array {
-            $durations = $bucket['durations'];
-            sort($durations);
-
-            return [
-                'bucket' => $bucket['bucket'],
-                'count' => $bucket['count'],
-                'avg_duration' => $durations === [] ? null : array_sum($durations) / count($durations),
-                'p95_duration' => $this->percentile($durations, 0.95),
-                '1xx' => $bucket['1xx'],
-                '2xx' => $bucket['2xx'],
-                '3xx' => $bucket['3xx'],
-                '4xx' => $bucket['4xx'],
-                '5xx' => $bucket['5xx'],
-                'failed' => $bucket['failed'],
-            ];
-        }, $buckets);
-    }
-
-    private function statusBucketKey(?int $statusCode): string
-    {
-        if ($statusCode === null) {
-            return 'failed';
-        }
-        if ($statusCode >= 100 && $statusCode < 200) {
-            return '1xx';
-        }
-        if ($statusCode >= 200 && $statusCode < 300) {
-            return '2xx';
-        }
-        if ($statusCode >= 300 && $statusCode < 400) {
-            return '3xx';
-        }
-        if ($statusCode >= 400 && $statusCode < 500) {
-            return '4xx';
-        }
-        if ($statusCode >= 500 && $statusCode < 600) {
-            return '5xx';
-        }
-
-        return 'failed';
-    }
-
-    /**
-     * @return array<string, list<float>>
-     */
-    private function durationsByHost(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $search): array
-    {
-        $query = $this->baseQuery($project, $range, $environments)->whereNotNull('duration_ms');
-
-        if ($search !== null && $search !== '') {
-            $query->where('host', 'like', '%'.$search.'%');
-        }
-
-        $buckets = [];
-        $query->orderBy('duration_ms')
-            ->get(['host', 'duration_ms'])
-            ->each(function (OutgoingRequest $row) use (&$buckets) {
-                $buckets[$row->host][] = (float) $row->duration_ms;
-            });
-
-        return $buckets;
-    }
-
-    /**
-     * @param  list<int|float>  $values
-     */
-    private function percentile(array $values, float $p): ?float
-    {
-        if ($values === []) {
-            return null;
-        }
-        $sorted = $values;
-        sort($sorted);
-
-        $index = (int) floor($p * (count($sorted) - 1));
-
-        return (float) $sorted[$index];
+        return TimeSeries::buckets($this->baseQuery($project, $range, $environments, $host), $range, [
+            'count' => 'COUNT(*)',
+            '1xx' => 'SUM(CASE WHEN status_code BETWEEN 100 AND 199 THEN 1 ELSE 0 END)',
+            '2xx' => 'SUM(CASE WHEN status_code BETWEEN 200 AND 299 THEN 1 ELSE 0 END)',
+            '3xx' => 'SUM(CASE WHEN status_code BETWEEN 300 AND 399 THEN 1 ELSE 0 END)',
+            '4xx' => 'SUM(CASE WHEN status_code BETWEEN 400 AND 499 THEN 1 ELSE 0 END)',
+            '5xx' => 'SUM(CASE WHEN status_code BETWEEN 500 AND 599 THEN 1 ELSE 0 END)',
+            'failed' => 'SUM(CASE WHEN status_code BETWEEN 100 AND 599 THEN 0 ELSE 1 END)',
+        ], 'duration_ms');
     }
 }

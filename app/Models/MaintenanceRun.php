@@ -29,6 +29,12 @@ class MaintenanceRun extends Model
      */
     public const TASK_PRUNE = 'watch:prune';
 
+    /**
+     * The hourly request rollups, `php artisan watch:rollup`. Its `started_at` is the time the rollups are complete up
+     * to, and `rows_deleted` is always 0.
+     */
+    public const TASK_ROLLUP = 'watch:rollup';
+
     public $incrementing = false;
 
     public $timestamps = false;

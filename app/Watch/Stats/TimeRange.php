@@ -14,7 +14,8 @@ final class TimeRange
 
     /**
      * Build a TimeRange from a short label like "15m", "1h", "24h", "7d", "14d", "30d".
-     * Falls back to 24h if the label isn't recognised.
+     * Falls back to 24h if the label isn't recognised. The ranges of a week or more start on the hour, so their chart
+     * buckets line up with the hourly request rollups.
      */
     public static function fromLabel(string $label): self
     {
@@ -25,9 +26,9 @@ final class TimeRange
             '15m' => $now->subMinutes(15),
             '1h' => $now->subHour(),
             '24h' => $now->subDay(),
-            '7d' => $now->subDays(7),
-            '14d' => $now->subDays(14),
-            '30d' => $now->subDays(30),
+            '7d' => $now->subDays(7)->startOfHour(),
+            '14d' => $now->subDays(14)->startOfHour(),
+            '30d' => $now->subDays(30)->startOfHour(),
         ];
 
         $from = $map[$label] ?? $map['24h'];

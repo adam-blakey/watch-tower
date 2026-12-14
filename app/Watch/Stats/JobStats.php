@@ -4,7 +4,6 @@ namespace App\Watch\Stats;
 
 use App\Models\Project;
 use App\Models\QueueJobRun;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -64,11 +63,6 @@ class JobStats
             ->selectRaw('AVG(duration_ms) AS avg_duration')
             ->first();
 
-        $durations = (clone $base)
-            ->whereNotNull('duration_ms')
-            ->pluck('duration_ms')
-            ->all();
-
         return [
             'totals' => [
                 'total' => (int) ($stats?->total ?? 0),
@@ -81,7 +75,7 @@ class JobStats
                 'min_ms' => $stats?->min_duration !== null ? (int) $stats->min_duration : null,
                 'max_ms' => $stats?->max_duration !== null ? (int) $stats->max_duration : null,
                 'avg_ms' => $stats?->avg_duration !== null ? (float) $stats->avg_duration : null,
-                'p95_ms' => $this->percentile($durations, 0.95),
+                'p95_ms' => Percentile::of($base, 'duration_ms'),
                 'threshold_ms' => null,
             ],
             'buckets' => $this->buckets($project, $range, $environments, $jobClass),
@@ -110,12 +104,10 @@ class JobStats
             ->groupBy('job_class')
             ->get();
 
-        $durationsByClass = $this->durationsByJob($project, $range, $environments, $search);
+        $p95ByJobClass = Percentile::byGroup($base, 'duration_ms', ['job_class']);
 
         return $rows
-            ->map(function ($row) use ($durationsByClass) {
-                $durations = $durationsByClass[$row->job_class] ?? [];
-
+            ->map(function ($row) use ($p95ByJobClass) {
                 return [
                     'job_class' => (string) $row->job_class,
                     'queued' => (int) $row->queued,
@@ -124,7 +116,7 @@ class JobStats
                     'failed' => (int) $row->failed,
                     'total' => (int) $row->total,
                     'avg_ms' => $row->avg_ms !== null ? (float) $row->avg_ms : null,
-                    'p95_ms' => $this->percentile($durations, 0.95),
+                    'p95_ms' => $p95ByJobClass[$row->job_class] ?? null,
                 ];
             })
             ->sortBy('job_class')
@@ -200,93 +192,10 @@ class JobStats
      */
     private function buckets(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $jobClass = null): array
     {
-        $bucketCount = 60;
-        $totalSeconds = max(1, $range->from->diffInSeconds($range->to));
-        $bucketSeconds = max(1, intdiv($totalSeconds, $bucketCount));
-
-        $rows = $this->baseQuery($project, $range, $environments, $jobClass)
-            ->orderBy('created_at')
-            ->get(['status', 'duration_ms', 'created_at']);
-
-        $start = $range->from->getTimestamp();
-        $buckets = [];
-
-        for ($i = 0; $i < $bucketCount; $i++) {
-            $buckets[$i] = [
-                'bucket' => CarbonImmutable::createFromTimestamp($start + $i * $bucketSeconds)->toIso8601String(),
-                'processed' => 0,
-                'released' => 0,
-                'failed' => 0,
-                'durations' => [],
-            ];
-        }
-
-        foreach ($rows as $row) {
-            $offset = $row->created_at->getTimestamp() - $start;
-            $idx = max(0, min($bucketCount - 1, intdiv($offset, $bucketSeconds)));
-
-            if ($row->status === 'failed') {
-                $buckets[$idx]['failed']++;
-            } elseif ($row->status === 'released') {
-                $buckets[$idx]['released']++;
-            } elseif ($row->status === 'completed') {
-                $buckets[$idx]['processed']++;
-            }
-
-            if ($row->duration_ms !== null) {
-                $buckets[$idx]['durations'][] = (int) $row->duration_ms;
-            }
-        }
-
-        return array_map(function (array $bucket): array {
-            $durations = $bucket['durations'];
-            sort($durations);
-
-            return [
-                'bucket' => $bucket['bucket'],
-                'processed' => $bucket['processed'],
-                'released' => $bucket['released'],
-                'failed' => $bucket['failed'],
-                'avg_duration' => $durations === [] ? null : array_sum($durations) / count($durations),
-                'p95_duration' => $this->percentile($durations, 0.95),
-            ];
-        }, $buckets);
-    }
-
-    /**
-     * @return array<string, list<int>>
-     */
-    private function durationsByJob(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $search): array
-    {
-        $query = $this->baseQuery($project, $range, $environments)->whereNotNull('duration_ms');
-
-        if ($search !== null && $search !== '') {
-            $query->where('job_class', 'like', '%'.$search.'%');
-        }
-
-        $buckets = [];
-        $query->orderBy('duration_ms')
-            ->get(['job_class', 'duration_ms'])
-            ->each(function (QueueJobRun $run) use (&$buckets) {
-                $buckets[$run->job_class][] = (int) $run->duration_ms;
-            });
-
-        return $buckets;
-    }
-
-    /**
-     * @param  list<int|float>  $values
-     */
-    private function percentile(array $values, float $p): ?float
-    {
-        if ($values === []) {
-            return null;
-        }
-        $sorted = $values;
-        sort($sorted);
-
-        $index = (int) floor($p * (count($sorted) - 1));
-
-        return (float) $sorted[$index];
+        return TimeSeries::buckets($this->baseQuery($project, $range, $environments, $jobClass), $range, [
+            'processed' => "SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END)",
+            'released' => "SUM(CASE WHEN status = 'released' THEN 1 ELSE 0 END)",
+            'failed' => "SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END)",
+        ], 'duration_ms', timeColumn: 'created_at');
     }
 }

@@ -245,36 +245,10 @@ class ExceptionStats
      */
     public function buckets(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $userId = null, ?bool $handled = null, ?string $groupId = null): array
     {
-        $bucketCount = 60;
-        $totalSeconds = max(1, $range->from->diffInSeconds($range->to));
-        $bucketSeconds = max(1, intdiv($totalSeconds, $bucketCount));
-
-        $rows = $this->baseQuery($project, $range, $environments, $userId, $handled, $groupId)
-            ->orderBy('occurred_at')
-            ->get(['is_handled', 'occurred_at']);
-
-        $start = $range->from->getTimestamp();
-        $buckets = [];
-        for ($i = 0; $i < $bucketCount; $i++) {
-            $buckets[$i] = [
-                'bucket' => CarbonImmutable::createFromTimestamp($start + $i * $bucketSeconds)->toIso8601String(),
-                'handled' => 0,
-                'unhandled' => 0,
-            ];
-        }
-
-        foreach ($rows as $row) {
-            $offset = $row->occurred_at->getTimestamp() - $start;
-            $idx = max(0, min($bucketCount - 1, intdiv($offset, $bucketSeconds)));
-
-            if ($row->is_handled) {
-                $buckets[$idx]['handled']++;
-            } else {
-                $buckets[$idx]['unhandled']++;
-            }
-        }
-
-        return array_values($buckets);
+        return TimeSeries::buckets($this->baseQuery($project, $range, $environments, $userId, $handled, $groupId), $range, [
+            'handled' => 'SUM(CASE WHEN is_handled THEN 1 ELSE 0 END)',
+            'unhandled' => 'SUM(CASE WHEN is_handled THEN 0 ELSE 1 END)',
+        ]);
     }
 
     /**
