@@ -1,4 +1,4 @@
-import { Link, router, usePage } from '@inertiajs/react';
+import { Deferred, Link, router, usePage } from '@inertiajs/react';
 import { PartyPopper } from 'lucide-react';
 import {
     Bar,
@@ -69,7 +69,7 @@ type DashboardStats = {
 };
 
 type Props = {
-    stats: DashboardStats;
+    stats?: DashboardStats;
     selectedRange: string;
 };
 
@@ -90,41 +90,59 @@ export default function Dashboard({ stats, selectedRange }: Props) {
                 }}
             />
 
-            <div className="space-y-6 px-6 py-6">
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-                        <CardTitle>Activity</CardTitle>
-                        <span className="text-xs text-muted-foreground">
-                            Requests over time
-                        </span>
-                    </CardHeader>
-                    <Separator />
-                    <CardContent className="grid gap-6 p-5 lg:grid-cols-2">
-                        <RequestsPanel activity={stats.activity} />
-                        <DurationPanel activity={stats.activity} />
-                    </CardContent>
-                </Card>
+            <Deferred
+                data="stats"
+                fallback={
+                    <div
+                        className="space-y-6 px-6 py-6"
+                        aria-busy="true"
+                        aria-label="Loading activity"
+                    >
+                        <div className="h-80 animate-pulse rounded-xl bg-muted" />
+                        <div className="h-64 animate-pulse rounded-xl bg-muted" />
+                    </div>
+                }
+            >
+                {stats && (
+                    <div className="space-y-6 px-6 py-6">
+                        <Card>
+                            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                                <CardTitle>Activity</CardTitle>
+                                <span className="text-xs text-muted-foreground">
+                                    Requests over time
+                                </span>
+                            </CardHeader>
+                            <Separator />
+                            <CardContent className="grid gap-6 p-5 lg:grid-cols-2">
+                                <RequestsPanel activity={stats.activity} />
+                                <DurationPanel activity={stats.activity} />
+                            </CardContent>
+                        </Card>
 
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-                        <CardTitle>Application</CardTitle>
-                        <span className="text-xs text-muted-foreground">
-                            Exceptions &amp; queue jobs
-                        </span>
-                    </CardHeader>
-                    <Separator />
-                    <CardContent className="grid gap-6 p-5 lg:grid-cols-2">
-                        <div>
-                            <PanelHeading>Exceptions</PanelHeading>
-                            <ExceptionsPanel exceptions={stats.exceptions} />
-                        </div>
-                        <div>
-                            <PanelHeading>Queue jobs</PanelHeading>
-                            <JobsPanel jobs={stats.jobs} />
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
+                        <Card>
+                            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                                <CardTitle>Application</CardTitle>
+                                <span className="text-xs text-muted-foreground">
+                                    Exceptions &amp; queue jobs
+                                </span>
+                            </CardHeader>
+                            <Separator />
+                            <CardContent className="grid gap-6 p-5 lg:grid-cols-2">
+                                <div>
+                                    <PanelHeading>Exceptions</PanelHeading>
+                                    <ExceptionsPanel
+                                        exceptions={stats.exceptions}
+                                    />
+                                </div>
+                                <div>
+                                    <PanelHeading>Queue jobs</PanelHeading>
+                                    <JobsPanel jobs={stats.jobs} />
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </div>
+                )}
+            </Deferred>
         </AppLayout>
     );
 }

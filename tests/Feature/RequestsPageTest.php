@@ -28,14 +28,15 @@ it('defaults to the last 24 hours', function () {
     $this->get(route('projects.requests.index', $this->project))
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('selectedRange', '24h')
-            ->where('summary.totals.total', 5));
+            ->missing('summary')
+            ->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred->where('summary.totals.total', 5)));
 });
 
 it('filters requests by status class', function (?string $status, int $total) {
     $this->get(route('projects.requests.index', [$this->project, 'status' => $status]))
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('filters.status', $status)
-            ->where('summary.totals.total', $total)
+            ->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred->where('summary.totals.total', $total))
             ->where('routes.0.total', $total));
 })->with([
     'success' => ['success', 2],
@@ -47,19 +48,33 @@ it('ignores an unknown status', function () {
     $this->get(route('projects.requests.index', [$this->project, 'status' => 'nope']))
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('filters.status', null)
-            ->where('summary.totals.total', 5));
+            ->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred->where('summary.totals.total', 5)));
 });
 
 it('caches the stats for each filter combination', function () {
-    $this->get(route('projects.requests.index', [$this->project, 'status' => 'server_error']))->assertOk();
+    $this->get(route('projects.requests.index', [$this->project, 'status' => 'server_error']))
+        ->assertInertia(fn (AssertableInertia $page) => $page->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred->where('summary.totals.total', 1)));
 
     Trace::query()->delete();
 
     $this->get(route('projects.requests.index', [$this->project, 'status' => 'server_error']))
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('summary.totals.total', 1));
+        ->assertInertia(fn (AssertableInertia $page) => $page->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred->where('summary.totals.total', 1)));
 
     $this->get(route('projects.requests.index', [$this->project, 'status' => 'success']))
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('summary.totals.total', 0));
+        ->assertInertia(fn (AssertableInertia $page) => $page->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred->where('summary.totals.total', 0)));
+});
+
+it('keeps the other stats cached when only the selected route changes', function () {
+    $this->get(route('projects.requests.index', $this->project))
+        ->assertInertia(fn (AssertableInertia $page) => $page->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred->where('summary.totals.total', 5)));
+
+    Trace::query()->delete();
+
+    $this->get(route('projects.requests.index', [$this->project, 'route_method' => 'GET', 'route_uri' => '/orders']))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('routes.0.total', 5)
+            ->where('routeDetail', null)
+            ->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred->where('summary.totals.total', 5)));
 });
 
 it('excludes health checks when asked', function () {
@@ -75,13 +90,13 @@ it('excludes health checks when asked', function () {
     $this->get(route('projects.requests.index', $this->project))
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('filters.exclude_health_checks', false)
-            ->where('summary.totals.total', 6)
+            ->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred->where('summary.totals.total', 6))
             ->has('routes', 2));
 
     $this->get(route('projects.requests.index', [$this->project, 'exclude_health_checks' => 1]))
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('filters.exclude_health_checks', true)
-            ->where('summary.totals.total', 5)
+            ->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred->where('summary.totals.total', 5))
             ->has('routes', 1)
             ->where('routes.0.uri', '/orders'));
 });
@@ -109,7 +124,7 @@ it('drills down to one user\'s client errors in one environment', function () {
     ]))
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('filters.user_id', 'user-1')
-            ->where('summary.totals.total', 2)
+            ->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred->where('summary.totals.total', 2))
             ->has('routes', 1)
             ->where('routes.0.uri', '/checkout'));
 });

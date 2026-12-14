@@ -26,26 +26,28 @@ beforeEach(function () {
 
 it('excludes health checks when asked', function () {
     $this->get(route('projects.dashboard', $this->project))
-        ->assertInertia(fn (AssertableInertia $page) => $page
+        ->assertInertia(fn (AssertableInertia $page) => $page->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred
             ->where('stats.activity.requests.total', 2)
-            ->where('stats.activity.buckets', fn ($buckets) => collect($buckets)->sum('success') === 2));
+            ->where('stats.activity.buckets', fn ($buckets) => collect($buckets)->sum('success') === 2)));
 
     $this->get(route('projects.dashboard', [$this->project, 'exclude_health_checks' => 1]))
-        ->assertInertia(fn (AssertableInertia $page) => $page
+        ->assertInertia(fn (AssertableInertia $page) => $page->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred
             ->where('stats.activity.requests.total', 1)
-            ->where('stats.activity.buckets', fn ($buckets) => collect($buckets)->sum('success') === 1));
+            ->where('stats.activity.buckets', fn ($buckets) => collect($buckets)->sum('success') === 1)));
 });
 
 it('caches the stats with and without health checks separately', function () {
-    $this->get(route('projects.dashboard', $this->project))->assertOk();
-    $this->get(route('projects.dashboard', [$this->project, 'exclude_health_checks' => 1]))->assertOk();
+    $this->get(route('projects.dashboard', $this->project))
+        ->assertInertia(fn (AssertableInertia $page) => $page->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred->where('stats.activity.requests.total', 2)));
+    $this->get(route('projects.dashboard', [$this->project, 'exclude_health_checks' => 1]))
+        ->assertInertia(fn (AssertableInertia $page) => $page->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred->where('stats.activity.requests.total', 1)));
 
     Trace::query()->delete();
 
     // An empty value clears the remembered filter.
     $this->get(route('projects.dashboard', [$this->project, 'exclude_health_checks' => '']))
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('stats.activity.requests.total', 2));
+        ->assertInertia(fn (AssertableInertia $page) => $page->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred->where('stats.activity.requests.total', 2)));
 
     $this->get(route('projects.dashboard', [$this->project, 'exclude_health_checks' => 1]))
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('stats.activity.requests.total', 1));
+        ->assertInertia(fn (AssertableInertia $page) => $page->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred->where('stats.activity.requests.total', 1)));
 });

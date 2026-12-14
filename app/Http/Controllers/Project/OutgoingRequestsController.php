@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Watch\Stats\EnvironmentFilter;
 use App\Watch\Stats\OutgoingRequestStats;
+use App\Watch\Stats\StatsCache;
 use App\Watch\Stats\TimeRange;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -23,8 +24,8 @@ class OutgoingRequestsController extends Controller
         $page = max(1, (int) $request->integer('page', 1));
 
         return Inertia::render('projects/outgoing-requests/index', [
-            'summary' => $stats->summary($project, $range, $environments),
-            'domains' => $stats->paginatedDomains($project, $range, $environments, $search, $sort, $dir, $page, 25),
+            'summary' => StatsCache::remember('outgoing-requests.summary', $project, $range, $environments, [], fn () => $stats->summary($project, $range, $environments)),
+            'domains' => StatsCache::remember('outgoing-requests.list', $project, $range, $environments, [$search, $sort, $dir, $page], fn () => $stats->paginatedDomains($project, $range, $environments, $search, $sort, $dir, $page, 25)),
             'selectedRange' => $range->label,
             'filters' => [
                 'search' => $search,
