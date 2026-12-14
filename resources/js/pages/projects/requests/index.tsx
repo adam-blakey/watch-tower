@@ -5,7 +5,6 @@ import {
     ArrowUpDown,
     ChevronRight,
     Search,
-    Users,
     X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -28,15 +27,7 @@ import type { RequestStages } from '@/components/stage-breakdown';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import {
     Table,
@@ -227,63 +218,14 @@ export default function RequestsIndex({
         updateQuery({ route_method: null, route_uri: null });
     };
 
-    const onUserChange = (value: string) => {
-        updateQuery({ user_id: value === '__all__' ? null : value });
-    };
-
     return (
         <AppLayout title="Requests">
             <PageHeader
                 title="Requests"
                 breadcrumbs={[{ label: 'Activity' }, { label: 'Requests' }]}
                 selectedRange={selectedRange}
-                actions={
-                    <div className="flex items-center gap-2">
-                        <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-                            <Checkbox
-                                checked={filters.exclude_health_checks}
-                                onChange={(e) =>
-                                    updateQuery({
-                                        exclude_health_checks: e.target.checked
-                                            ? '1'
-                                            : null,
-                                    })
-                                }
-                            />
-                            Exclude health checks
-                        </label>
-                        <Select
-                            value={filters.user_id ?? '__all__'}
-                            onValueChange={onUserChange}
-                        >
-                            <SelectTrigger className="h-8 w-40 text-xs">
-                                <div className="flex items-center gap-1.5">
-                                    <Users className="h-3.5 w-3.5" />
-                                    <SelectValue placeholder="All Users" />
-                                </div>
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="__all__">
-                                    All Users
-                                </SelectItem>
-                                {users.map((user) => (
-                                    <SelectItem key={user.id} value={user.id}>
-                                        {user.email ?? user.id} ({user.count})
-                                    </SelectItem>
-                                ))}
-                                {/* A user linked in from elsewhere may be outside the top users list. */}
-                                {filters.user_id !== null &&
-                                    !users.some(
-                                        (user) => user.id === filters.user_id,
-                                    ) && (
-                                        <SelectItem value={filters.user_id}>
-                                            {filters.user_id}
-                                        </SelectItem>
-                                    )}
-                            </SelectContent>
-                        </Select>
-                    </div>
-                }
+                users={users}
+                healthChecks
             />
 
             <div className="space-y-6 px-6 py-6">

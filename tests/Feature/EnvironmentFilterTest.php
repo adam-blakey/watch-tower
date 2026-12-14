@@ -141,3 +141,26 @@ it('shares the environments of the project and the selection', function () {
             ])
             ->where('currentProject.selected_environments', ['staging']));
 });
+
+it('remembers the header filters across the pages of a project', function () {
+    $this->get(route('projects.requests.index', [$this->project, 'env' => ['staging'], 'range' => '7d', 'exclude_health_checks' => '1', 'user_id' => 'user-1']));
+
+    $this->get(route('projects.jobs.index', $this->project))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('selectedRange', '7d')
+            ->where('currentProject.selected_environments', ['staging'])
+            ->where('currentProject.filters', ['range' => '7d', 'exclude_health_checks' => true, 'user_id' => 'user-1']));
+
+    $other = Project::factory()->create();
+    $this->get(route('projects.jobs.index', $other))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('currentProject.filters', ['range' => null, 'exclude_health_checks' => false, 'user_id' => null]));
+
+    $this->get(route('projects.requests.index', [$this->project, 'env' => '', 'user_id' => '', 'exclude_health_checks' => '']));
+
+    $this->get(route('projects.dashboard', $this->project))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('selectedRange', '7d')
+            ->where('currentProject.selected_environments', [])
+            ->where('currentProject.filters', ['range' => '7d', 'exclude_health_checks' => false, 'user_id' => null]));
+});

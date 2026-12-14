@@ -5,7 +5,6 @@ import {
     ArrowUpDown,
     ExternalLink,
     Search,
-    Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
@@ -22,13 +21,6 @@ import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import {
     Table,
@@ -164,37 +156,13 @@ export default function ExceptionsIndex({
         updateQuery({ filter: value === 'all' ? null : value });
     };
 
-    const onUserChange = (value: string) => {
-        updateQuery({ user_id: value === '__all__' ? null : value });
-    };
-
     return (
         <AppLayout title="Exceptions">
             <PageHeader
                 title="Exceptions"
                 breadcrumbs={[{ label: 'Activity' }, { label: 'Exceptions' }]}
                 selectedRange={selectedRange}
-                actions={
-                    <Select
-                        value={filters.user_id ?? '__all__'}
-                        onValueChange={onUserChange}
-                    >
-                        <SelectTrigger className="h-8 w-40 text-xs">
-                            <div className="flex items-center gap-1.5">
-                                <Users className="h-3.5 w-3.5" />
-                                <SelectValue placeholder="All Users" />
-                            </div>
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="__all__">All Users</SelectItem>
-                            {users.map((user) => (
-                                <SelectItem key={user.id} value={user.id}>
-                                    {user.email ?? user.id} ({user.count})
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                }
+                users={users}
             />
 
             <div className="space-y-6 px-6 py-6">

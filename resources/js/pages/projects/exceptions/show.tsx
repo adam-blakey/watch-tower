@@ -1,4 +1,4 @@
-import { router, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import {
     ChevronDown,
     ChevronRight,
@@ -6,7 +6,6 @@ import {
     Clipboard,
     Folder,
     Radio,
-    Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
@@ -23,13 +22,6 @@ import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { AppLayout } from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
@@ -101,33 +93,17 @@ type Props = {
     exception: ExceptionDetail;
     users: EndUser[];
     selectedRange: string;
-    filters: {
-        user_id: string | null;
-    };
 };
 
 export default function ExceptionShow({
     exception,
     users,
     selectedRange,
-    filters,
 }: Props) {
     const { props } = usePage<SharedProps>();
     const slug = props.currentProject?.slug ?? '';
 
     const issuesCount = 1;
-
-    const onUserChange = (value: string) => {
-        const url = new URL(window.location.href);
-
-        if (value === '__all__') {
-            url.searchParams.delete('user_id');
-        } else {
-            url.searchParams.set('user_id', value);
-        }
-
-        router.visit(url.pathname + url.search, { preserveScroll: true });
-    };
 
     return (
         <AppLayout title={exception.first_message || exception.short_class}>
@@ -142,33 +118,13 @@ export default function ExceptionShow({
                     { label: 'Exceptions', href: exceptions.index(slug).url },
                 ]}
                 selectedRange={selectedRange}
+                users={users}
                 actions={
                     <div className="flex items-center gap-2">
                         <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs text-muted-foreground">
                             <Radio className="h-3.5 w-3.5" />
                             {issuesCount} issue{issuesCount === 1 ? '' : 's'}
                         </span>
-                        <Select
-                            value={filters.user_id ?? '__all__'}
-                            onValueChange={onUserChange}
-                        >
-                            <SelectTrigger className="h-8 w-40 text-xs">
-                                <div className="flex items-center gap-1.5">
-                                    <Users className="h-3.5 w-3.5" />
-                                    <SelectValue placeholder="All Users" />
-                                </div>
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="__all__">
-                                    All Users
-                                </SelectItem>
-                                {users.map((user) => (
-                                    <SelectItem key={user.id} value={user.id}>
-                                        {user.email ?? user.id} ({user.count})
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
                     </div>
                 }
             />
