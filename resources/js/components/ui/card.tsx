@@ -8,7 +8,7 @@ function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
 
     return (
         <div
-            className={cn('rounded-xl border bg-card text-card-foreground shadow-sm', className)}
+            className={cn('min-w-0 rounded-xl border bg-card text-card-foreground shadow-sm', className)}
             data-loading={isNavigating || undefined}
             aria-busy={isNavigating || undefined}
             {...props}
@@ -29,7 +29,7 @@ function CardDescription({ className, ...props }: React.HTMLAttributes<HTMLDivEl
 }
 
 function CardContent({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-    return <div className={cn('p-6 pt-0', className)} {...props} />;
+    return <div className={cn('overflow-x-auto p-6 pt-0', className)} {...props} />;
 }
 
 function CardFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
