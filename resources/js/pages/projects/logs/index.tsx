@@ -88,7 +88,7 @@ export default function LogsIndex({
                 breadcrumbs={[{ label: 'Monitoring' }, { label: 'Logs' }]}
                 selectedRange={selectedRange}
                 actions={
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                         <form
                             onSubmit={onSearchSubmit}
                             className="relative w-64"

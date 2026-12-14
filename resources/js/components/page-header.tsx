@@ -65,7 +65,7 @@ export function PageHeader({
                     {title}
                 </h1>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                     <EnvironmentPicker />
                     {selectedRange ? (
                         <RangeTabs
@@ -78,7 +78,7 @@ export function PageHeader({
                             {selectedRange ? (
                                 <Separator
                                     orientation="vertical"
-                                    className="h-6"
+                                    className="hidden h-6 sm:block"
                                 />
                             ) : null}
                             {actions}
