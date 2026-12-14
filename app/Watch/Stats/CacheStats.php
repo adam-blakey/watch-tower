@@ -4,13 +4,10 @@ namespace App\Watch\Stats;
 
 use App\Models\CacheEvent;
 use App\Models\Project;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
 class CacheStats
 {
-    private const OPERATIONS = ['hit', 'miss', 'write', 'delete'];
-
     private const FAILURE_OPERATIONS = ['write', 'delete'];
 
     /**
@@ -134,36 +131,12 @@ class CacheStats
      */
     private function buckets(Project $project, TimeRange $range, EnvironmentFilter $environments): array
     {
-        $bucketCount = 60;
-        $totalSeconds = max(1, $range->from->diffInSeconds($range->to));
-        $bucketSeconds = max(1, intdiv($totalSeconds, $bucketCount));
-
-        $rows = $this->baseQuery($project, $range, $environments)
-            ->orderBy('occurred_at')
-            ->get(['operation', 'occurred_at']);
-
-        $start = $range->from->getTimestamp();
-        $buckets = [];
-
-        for ($i = 0; $i < $bucketCount; $i++) {
-            $buckets[$i] = [
-                'bucket' => CarbonImmutable::createFromTimestamp($start + $i * $bucketSeconds)->toIso8601String(),
-                'hit' => 0,
-                'miss' => 0,
-                'write' => 0,
-                'delete' => 0,
-            ];
-        }
-
-        foreach ($rows as $row) {
-            $offset = $row->occurred_at->getTimestamp() - $start;
-            $idx = max(0, min($bucketCount - 1, intdiv($offset, $bucketSeconds)));
-            if (in_array($row->operation, self::OPERATIONS, true)) {
-                $buckets[$idx][$row->operation]++;
-            }
-        }
-
-        return array_values($buckets);
+        return TimeSeries::buckets($this->baseQuery($project, $range, $environments), $range, [
+            'hit' => "SUM(CASE WHEN operation = 'hit' THEN 1 ELSE 0 END)",
+            'miss' => "SUM(CASE WHEN operation = 'miss' THEN 1 ELSE 0 END)",
+            'write' => "SUM(CASE WHEN operation = 'write' THEN 1 ELSE 0 END)",
+            'delete' => "SUM(CASE WHEN operation = 'delete' THEN 1 ELSE 0 END)",
+        ]);
     }
 
     /**
@@ -171,33 +144,13 @@ class CacheStats
      */
     private function failureBuckets(Project $project, TimeRange $range, EnvironmentFilter $environments): array
     {
-        $bucketCount = 60;
-        $totalSeconds = max(1, $range->from->diffInSeconds($range->to));
-        $bucketSeconds = max(1, intdiv($totalSeconds, $bucketCount));
-
-        $rows = $this->baseQuery($project, $range, $environments)
+        $failures = $this->baseQuery($project, $range, $environments)
             ->where('succeeded', false)
-            ->whereIn('operation', self::FAILURE_OPERATIONS)
-            ->orderBy('occurred_at')
-            ->get(['operation', 'occurred_at']);
+            ->whereIn('operation', self::FAILURE_OPERATIONS);
 
-        $start = $range->from->getTimestamp();
-        $buckets = [];
-
-        for ($i = 0; $i < $bucketCount; $i++) {
-            $buckets[$i] = [
-                'bucket' => CarbonImmutable::createFromTimestamp($start + $i * $bucketSeconds)->toIso8601String(),
-                'write' => 0,
-                'delete' => 0,
-            ];
-        }
-
-        foreach ($rows as $row) {
-            $offset = $row->occurred_at->getTimestamp() - $start;
-            $idx = max(0, min($bucketCount - 1, intdiv($offset, $bucketSeconds)));
-            $buckets[$idx][$row->operation]++;
-        }
-
-        return array_values($buckets);
+        return TimeSeries::buckets($failures, $range, [
+            'write' => "SUM(CASE WHEN operation = 'write' THEN 1 ELSE 0 END)",
+            'delete' => "SUM(CASE WHEN operation = 'delete' THEN 1 ELSE 0 END)",
+        ]);
     }
 }

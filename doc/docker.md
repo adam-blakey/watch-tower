@@ -190,6 +190,8 @@ To see what the next prune would delete without deleting anything:
 docker exec watch-tower php artisan watch:prune --dry-run
 ```
 
+Every five minutes the scheduler also runs `watch:rollup`, which rolls requests up per hour for the 7, 14 and 30 day request charts on the dashboard and the Requests page. Its first run rolls up every request still kept, which can take a while on a large install. Until then, and whenever the scheduler stops, those charts read the requests themselves: they stay correct but load more slowly.
+
 `/up` does not fail when these warnings show. A restart cannot fix a missing scheduler or worker, and a failing health check would restart a healthy web server in a loop.
 
 ## Notes

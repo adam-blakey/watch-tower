@@ -24,17 +24,20 @@ beforeEach(function () {
     }
 });
 
-it('excludes health checks when asked', function () {
-    $this->get(route('projects.dashboard', $this->project))
+it('excludes health checks when asked', function (string $range) {
+    // The week range reads from the rollups once they have run, which count health checks too.
+    $this->artisan('watch:rollup')->assertSuccessful();
+
+    $this->get(route('projects.dashboard', [$this->project, 'range' => $range]))
         ->assertInertia(fn (AssertableInertia $page) => $page->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred
             ->where('stats.activity.requests.total', 2)
             ->where('stats.activity.buckets', fn ($buckets) => collect($buckets)->sum('success') === 2)));
 
-    $this->get(route('projects.dashboard', [$this->project, 'exclude_health_checks' => 1]))
+    $this->get(route('projects.dashboard', [$this->project, 'range' => $range, 'exclude_health_checks' => 1]))
         ->assertInertia(fn (AssertableInertia $page) => $page->loadDeferredProps(fn (AssertableInertia $deferred) => $deferred
             ->where('stats.activity.requests.total', 1)
             ->where('stats.activity.buckets', fn ($buckets) => collect($buckets)->sum('success') === 1)));
-});
+})->with(['24h', '7d']);
 
 it('caches the stats with and without health checks separately', function () {
     $this->get(route('projects.dashboard', $this->project))

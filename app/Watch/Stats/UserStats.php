@@ -43,38 +43,16 @@ class UserStats
             ->fromSub((clone $base)->whereNotNull('user_identifier')->select('environment_id', 'user_identifier')->distinct(), 'users')
             ->count();
 
-        $rows = (clone $base)
-            ->orderBy('occurred_at')
-            ->get(['environment_id', 'user_identifier', 'occurred_at']);
+        $requestBuckets = TimeSeries::buckets($base, $range, [
+            'authenticated' => 'SUM(CASE WHEN user_identifier IS NOT NULL THEN 1 ELSE 0 END)',
+            'guest' => 'SUM(CASE WHEN user_identifier IS NULL THEN 1 ELSE 0 END)',
+        ]);
 
-        $bucketCount = 60;
-        $totalSeconds = max(1, $range->from->diffInSeconds($range->to));
-        $bucketSeconds = max(1, intdiv($totalSeconds, $bucketCount));
-        $start = $range->from->getTimestamp();
-
-        $userBuckets = [];
-        $requestBuckets = [];
-        for ($i = 0; $i < $bucketCount; $i++) {
-            $time = CarbonImmutable::createFromTimestamp($start + $i * $bucketSeconds)->toIso8601String();
-            $userBuckets[$i] = ['bucket' => $time, 'distinct' => [], 'count' => 0];
-            $requestBuckets[$i] = ['bucket' => $time, 'authenticated' => 0, 'guest' => 0];
-        }
-
-        foreach ($rows as $row) {
-            $offset = $row->occurred_at->getTimestamp() - $start;
-            $idx = max(0, min($bucketCount - 1, intdiv($offset, $bucketSeconds)));
-            if ($row->user_identifier !== null) {
-                $userId = $row->environment_id.'|'.$row->user_identifier;
-
-                if (! isset($userBuckets[$idx]['distinct'][$userId])) {
-                    $userBuckets[$idx]['distinct'][$userId] = true;
-                    $userBuckets[$idx]['count']++;
-                }
-                $requestBuckets[$idx]['authenticated']++;
-            } else {
-                $requestBuckets[$idx]['guest']++;
-            }
-        }
+        $usersPerBucket = $base->toBase()->newQuery()
+            ->fromSub(TimeSeries::bucketed((clone $base)->whereNotNull('user_identifier'), $range, ['environment_id', 'user_identifier'])->distinct(), 'bucket_users')
+            ->selectRaw('bucket, COUNT(*) AS count')
+            ->groupBy('bucket')
+            ->pluck('count', 'bucket');
 
         return [
             'authenticated_users' => $users,
@@ -82,13 +60,11 @@ class UserStats
             'authenticated_requests' => (int) ($totals?->authenticated ?? 0),
             'guest_requests' => (int) ($totals?->guest ?? 0),
             'user_buckets' => array_map(
-                fn (array $b): array => ['bucket' => $b['bucket'], 'count' => $b['count']],
-                $userBuckets,
-            ),
-            'request_buckets' => array_map(
-                fn (array $b): array => ['bucket' => $b['bucket'], 'authenticated' => $b['authenticated'], 'guest' => $b['guest']],
+                fn (array $bucket, int $index): array => ['bucket' => $bucket['bucket'], 'count' => (int) ($usersPerBucket[$index] ?? 0)],
                 $requestBuckets,
+                array_keys($requestBuckets),
             ),
+            'request_buckets' => $requestBuckets,
         ];
     }
 
@@ -218,34 +194,12 @@ class UserStats
             ->selectRaw('SUM(CASE WHEN status_code >= 500 THEN 1 ELSE 0 END) AS server_error')
             ->first();
 
-        $bucketCount = 60;
-        $totalSeconds = max(1, $range->from->diffInSeconds($range->to));
-        $bucketSeconds = max(1, intdiv($totalSeconds, $bucketCount));
-        $start = $range->from->getTimestamp();
-
-        $buckets = [];
-        for ($i = 0; $i < $bucketCount; $i++) {
-            $buckets[$i] = [
-                'bucket' => CarbonImmutable::createFromTimestamp($start + $i * $bucketSeconds)->toIso8601String(),
-                'success' => 0,
-                'client_error' => 0,
-                'server_error' => 0,
-            ];
-        }
-
-        $rows = (clone $base)->orderBy('occurred_at')->get(['status_code', 'occurred_at']);
-        foreach ($rows as $row) {
-            $offset = $row->occurred_at->getTimestamp() - $start;
-            $idx = max(0, min($bucketCount - 1, intdiv($offset, $bucketSeconds)));
-            $code = (int) ($row->status_code ?? 0);
-            if ($code >= 500) {
-                $buckets[$idx]['server_error']++;
-            } elseif ($code >= 400) {
-                $buckets[$idx]['client_error']++;
-            } else {
-                $buckets[$idx]['success']++;
-            }
-        }
+        // A missing status code charts as a success, as it always has.
+        $buckets = TimeSeries::buckets($base, $range, [
+            'success' => 'SUM(CASE WHEN COALESCE(status_code, 0) < 400 THEN 1 ELSE 0 END)',
+            'client_error' => 'SUM(CASE WHEN status_code >= 400 AND status_code < 500 THEN 1 ELSE 0 END)',
+            'server_error' => 'SUM(CASE WHEN status_code >= 500 THEN 1 ELSE 0 END)',
+        ]);
 
         $topRoutes = (clone $base)
             ->selectRaw('method, uri, COUNT(*) AS count')
@@ -260,26 +214,20 @@ class UserStats
             ])
             ->all();
 
-        $durationsByRoute = (clone $base)
+        $routeCounts = (clone $base)
             ->whereNotNull('duration_ms')
-            ->orderBy('duration_ms')
-            ->get(['method', 'uri', 'duration_ms'])
-            ->groupBy(fn ($r): string => $r->method.'|'.$r->uri);
+            ->selectRaw('method, uri, COUNT(*) AS count')
+            ->groupBy('method', 'uri')
+            ->get();
+        $p95ByRoute = Percentile::byGroup($base, 'duration_ms', ['method', 'uri']);
 
-        $slowestRoutes = $durationsByRoute
-            ->map(function ($items, $key): array {
-                [$method, $uri] = explode('|', (string) $key, 2);
-                $values = $items->pluck('duration_ms')->map(fn ($v): int => (int) $v)->all();
-                sort($values);
-                $idx = (int) floor(0.95 * (count($values) - 1));
-
-                return [
-                    'method' => $method,
-                    'uri' => $uri,
-                    'p95_ms' => $values === [] ? null : (float) $values[$idx],
-                    'count' => count($values),
-                ];
-            })
+        $slowestRoutes = $routeCounts
+            ->map(fn ($row): array => [
+                'method' => (string) $row->method,
+                'uri' => (string) $row->uri,
+                'p95_ms' => $p95ByRoute[$row->method.'|'.$row->uri] ?? null,
+                'count' => (int) $row->count,
+            ])
             ->sortByDesc('p95_ms')
             ->values()
             ->take(5)
