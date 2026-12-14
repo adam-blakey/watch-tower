@@ -122,3 +122,47 @@
         @apply bg-background text-foreground;
     }
 }
+
+/* Cards turn into a pulsing wireframe of their own layout while an Inertia visit is loading. */
+@layer components {
+    [data-loading] {
+        @apply pointer-events-none animate-pulse;
+        --wireframe: color-mix(
+            in oklab,
+            var(--muted-foreground) 22%,
+            var(--card)
+        );
+    }
+    [data-loading] * {
+        color: transparent !important;
+        text-shadow: none !important;
+    }
+    [data-loading]
+        :is(
+            h1,
+            h2,
+            h3,
+            h4,
+            p,
+            span,
+            a,
+            code,
+            dt,
+            dd,
+            li,
+            td,
+            th,
+            label,
+            button,
+            div:not(:has(*))
+        ):not(:empty) {
+        background-color: var(--wireframe) !important;
+        background-clip: content-box;
+        border-color: transparent !important;
+        border-radius: var(--radius-sm);
+    }
+    [data-loading] :is(svg, img, canvas) {
+        opacity: 0.3;
+        filter: grayscale(1);
+    }
+}
