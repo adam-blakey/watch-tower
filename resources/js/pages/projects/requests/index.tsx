@@ -271,6 +271,15 @@ export default function RequestsIndex({
                                         {user.email ?? user.id} ({user.count})
                                     </SelectItem>
                                 ))}
+                                {/* A user linked in from elsewhere may be outside the top users list. */}
+                                {filters.user_id !== null &&
+                                    !users.some(
+                                        (user) => user.id === filters.user_id,
+                                    ) && (
+                                        <SelectItem value={filters.user_id}>
+                                            {filters.user_id}
+                                        </SelectItem>
+                                    )}
                             </SelectContent>
                         </Select>
                     </div>

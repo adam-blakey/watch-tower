@@ -85,3 +85,31 @@ it('excludes health checks when asked', function () {
             ->has('routes', 1)
             ->where('routes.0.uri', '/orders'));
 });
+
+it('drills down to one user\'s client errors in one environment', function () {
+    $environment = $this->project->environments()->sole();
+
+    foreach (['user-1' => 404, 'user-2' => 403] as $userIdentifier => $statusCode) {
+        Trace::factory()->count(2)->create([
+            'project_id' => $this->project->id,
+            'environment_id' => $environment->id,
+            'method' => 'POST',
+            'uri' => '/checkout',
+            'status_code' => $statusCode,
+            'user_identifier' => $userIdentifier,
+            'occurred_at' => now()->subHours(12),
+        ]);
+    }
+
+    $this->get(route('projects.requests.index', [
+        $this->project,
+        'user_id' => 'user-1',
+        'env' => [$environment->slug],
+        'status' => 'client_error',
+    ]))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.user_id', 'user-1')
+            ->where('summary.totals.total', 2)
+            ->has('routes', 1)
+            ->where('routes.0.uri', '/checkout'));
+});
