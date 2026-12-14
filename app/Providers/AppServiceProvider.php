@@ -8,15 +8,19 @@ use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\Compilers\BladeCompiler;
+use Symfony\Component\Mime\Address;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -39,6 +43,26 @@ class AppServiceProvider extends ServiceProvider
         $this->registerGates();
         $this->registerRouteBindings();
         $this->configureRateLimiting();
+        $this->logSentMail();
+    }
+
+    /**
+     * Record every email the app sends (issue alerts, password resets, ...)
+     * in the application log, whatever the mailer. Only the envelope is
+     * logged: bodies can carry reset links and other secrets.
+     */
+    protected function logSentMail(): void
+    {
+        Event::listen(function (MessageSent $event): void {
+            $message = $event->message;
+
+            Log::info('Mail sent', [
+                'to' => array_map(fn (Address $address): string => $address->getAddress(), $message->getTo()),
+                'subject' => $message->getSubject(),
+                'mailable' => $event->data['__laravel_mailable'] ?? null,
+                'notification' => $event->data['__laravel_notification'] ?? null,
+            ]);
+        });
     }
 
     /**
