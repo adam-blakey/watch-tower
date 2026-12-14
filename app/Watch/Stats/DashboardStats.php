@@ -8,6 +8,7 @@ use App\Models\QueueJobRun;
 use App\Models\Trace;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 
 class DashboardStats
 {
@@ -19,7 +20,7 @@ class DashboardStats
      *   jobs: array<string, mixed>
      * }
      */
-    public function forProject(Project $project, TimeRange $range, EnvironmentFilter $environments): array
+    public function forProject(Project $project, TimeRange $range, EnvironmentFilter $environments, bool $excludeHealthChecks = false): array
     {
         return [
             'range' => [
@@ -27,7 +28,7 @@ class DashboardStats
                 'to' => $range->to->toIso8601String(),
                 'label' => $range->label,
             ],
-            'activity' => $this->activity($project, $range, $environments),
+            'activity' => $this->activity($project, $range, $environments, $excludeHealthChecks),
             'exceptions' => $this->exceptions($project, $range, $environments),
             'jobs' => $this->jobs($project, $range, $environments),
         ];
@@ -36,13 +37,14 @@ class DashboardStats
     /**
      * @return array<string, mixed>
      */
-    private function activity(Project $project, TimeRange $range, EnvironmentFilter $environments): array
+    private function activity(Project $project, TimeRange $range, EnvironmentFilter $environments, bool $excludeHealthChecks): array
     {
         $traces = Trace::query()
             ->excludingStubs()
             ->where('project_id', $project->id)
             ->tap($environments->apply(...))
-            ->whereBetween('occurred_at', [$range->from, $range->to]);
+            ->whereBetween('occurred_at', [$range->from, $range->to])
+            ->when($excludeHealthChecks, fn ($query) => $query->whereNotIn('uri', RequestStats::HEALTH_CHECK_URIS));
 
         $stats = (clone $traces)
             ->selectRaw('COUNT(*) AS total')
@@ -60,7 +62,7 @@ class DashboardStats
             ->pluck('duration_ms')
             ->all();
 
-        $buckets = $this->bucketTraces($project, $range, $environments);
+        $buckets = $this->bucketTraces((clone $traces), $range);
 
         return [
             'requests' => [
@@ -83,17 +85,13 @@ class DashboardStats
     /**
      * @return list<array{bucket: string, success: int, client_error: int, server_error: int, avg_duration: float|null, p95_duration: float|null}>
      */
-    private function bucketTraces(Project $project, TimeRange $range, EnvironmentFilter $environments): array
+    private function bucketTraces(Builder $traces, TimeRange $range): array
     {
         $bucketCount = 60;
         $totalSeconds = max(1, $range->from->diffInSeconds($range->to));
         $bucketSeconds = max(1, intdiv($totalSeconds, $bucketCount));
 
-        $rows = Trace::query()
-            ->excludingStubs()
-            ->where('project_id', $project->id)
-            ->tap($environments->apply(...))
-            ->whereBetween('occurred_at', [$range->from, $range->to])
+        $rows = $traces
             ->orderBy('occurred_at')
             ->get(['status_code', 'duration_ms', 'occurred_at']);
 
