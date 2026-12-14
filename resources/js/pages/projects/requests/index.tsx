@@ -28,6 +28,7 @@ import type { RequestStages } from '@/components/stage-breakdown';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import {
     Select,
@@ -128,6 +129,7 @@ type Props = {
         route_method: string | null;
         route_uri: string | null;
         status: StatusFilter | null;
+        exclude_health_checks: boolean;
     };
 };
 
@@ -237,6 +239,19 @@ export default function RequestsIndex({
                 selectedRange={selectedRange}
                 actions={
                     <div className="flex items-center gap-2">
+                        <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+                            <Checkbox
+                                checked={filters.exclude_health_checks}
+                                onChange={(e) =>
+                                    updateQuery({
+                                        exclude_health_checks: e.target.checked
+                                            ? '1'
+                                            : null,
+                                    })
+                                }
+                            />
+                            Exclude health checks
+                        </label>
                         <Select
                             value={filters.user_id ?? '__all__'}
                             onValueChange={onUserChange}
