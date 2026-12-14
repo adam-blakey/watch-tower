@@ -59,6 +59,11 @@ class HandleInertiaRequests extends Middleware
                     ->values()
                     ->all(),
                 'selected_environments' => EnvironmentFilter::fromRequest($request, $currentProject)->slugs,
+                'filters' => [
+                    'range' => $request->string('range')->toString() ?: null,
+                    'exclude_health_checks' => $request->boolean('exclude_health_checks'),
+                    'user_id' => $request->string('user_id')->toString() ?: null,
+                ],
             ] : null,
             'maintenanceProblems' => fn (): array => $user?->isSuperAdmin()
                 ? app(MaintenanceStatus::class)->problems()

@@ -17,6 +17,11 @@ export type CurrentProject = ProjectSummary & {
     open_issues_count: number;
     environments: EnvironmentSummary[];
     selected_environments: string[];
+    filters: {
+        range: string | null;
+        exclude_health_checks: boolean;
+        user_id: string | null;
+    };
 };
 
 export type MaintenanceProblem =

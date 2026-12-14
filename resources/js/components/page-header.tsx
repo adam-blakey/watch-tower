@@ -1,8 +1,9 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { ChevronDown, ChevronRight, Layers } from 'lucide-react';
+import { ChevronDown, ChevronRight, Layers, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     DropdownMenu,
     DropdownMenuCheckboxItem,
@@ -10,8 +11,16 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
 import type { SharedProps } from '@/types/inertia';
 
 type Crumb = {
@@ -19,11 +28,18 @@ type Crumb = {
     href?: string;
 };
 
+type EndUser = { id: string; email: string | null; count: number };
+
 type PageHeaderProps = {
     title: ReactNode;
     breadcrumbs?: Crumb[];
+    /** The range this page shows; without it the range picker is disabled. */
     selectedRange?: string;
     onRangeChange?: (range: string) => void;
+    /** Users to filter by; without it the user picker is disabled. */
+    users?: EndUser[];
+    /** Whether this page honours the health check filter. */
+    healthChecks?: boolean;
     actions?: ReactNode;
 };
 
@@ -34,8 +50,12 @@ export function PageHeader({
     breadcrumbs,
     selectedRange,
     onRangeChange,
+    users,
+    healthChecks = false,
     actions,
 }: PageHeaderProps) {
+    const project = usePage<SharedProps>().props.currentProject;
+
     return (
         <header className="border-b border-border bg-background px-6 py-4">
             {breadcrumbs ? (
@@ -66,16 +86,31 @@ export function PageHeader({
                 </h1>
 
                 <div className="flex flex-wrap items-center gap-3">
-                    <EnvironmentPicker />
-                    {selectedRange ? (
-                        <RangeTabs
-                            value={selectedRange}
-                            onChange={onRangeChange}
-                        />
+                    {project ? (
+                        <>
+                            <EnvironmentPicker />
+                            <RangeTabs
+                                value={
+                                    selectedRange ??
+                                    project.filters.range ??
+                                    '24h'
+                                }
+                                disabled={!selectedRange}
+                                onChange={onRangeChange}
+                            />
+                            <HealthCheckToggle
+                                checked={project.filters.exclude_health_checks}
+                                disabled={!healthChecks}
+                            />
+                            <UserPicker
+                                value={project.filters.user_id}
+                                users={users}
+                            />
+                        </>
                     ) : null}
                     {actions ? (
                         <>
-                            {selectedRange ? (
+                            {project ? (
                                 <Separator
                                     orientation="vertical"
                                     className="hidden h-6 sm:block"
@@ -90,38 +125,118 @@ export function PageHeader({
     );
 }
 
+/**
+ * Visits the current page with the given filters; the server remembers them, so an empty value is sent
+ * (rather than dropping the key) to clear one.
+ */
+function visitWithFilter(key: string, value: string | null) {
+    const url = new URL(window.location.href);
+    url.searchParams.set(key, value ?? '');
+    url.searchParams.delete('page');
+    router.visit(url.pathname + url.search, { preserveScroll: true });
+}
+
 function RangeTabs({
     value,
+    disabled,
     onChange,
 }: {
     value: string;
+    disabled: boolean;
     onChange?: (range: string) => void;
 }) {
     return (
         <Tabs
             value={value}
-            onValueChange={(range) => {
-                if (onChange) {
-                    onChange(range);
-
-                    return;
-                }
-
-                const url = new URL(window.location.href);
-                url.searchParams.set('range', range);
-                router.visit(url.pathname + url.search, {
-                    preserveScroll: true,
-                });
-            }}
+            onValueChange={(range) =>
+                onChange ? onChange(range) : visitWithFilter('range', range)
+            }
+            title={disabled ? 'Not used on this page' : undefined}
         >
             <TabsList className="h-8">
                 {RANGES.map((range) => (
-                    <TabsTrigger key={range} value={range} className="px-2.5">
+                    <TabsTrigger
+                        key={range}
+                        value={range}
+                        disabled={disabled}
+                        className="px-2.5"
+                    >
                         {range}
                     </TabsTrigger>
                 ))}
             </TabsList>
         </Tabs>
+    );
+}
+
+function HealthCheckToggle({
+    checked,
+    disabled,
+}: {
+    checked: boolean;
+    disabled: boolean;
+}) {
+    return (
+        <label
+            className={cn(
+                'flex items-center gap-1.5 text-xs text-muted-foreground',
+                disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+            )}
+            title={disabled ? 'Not used on this page' : undefined}
+        >
+            <Checkbox
+                checked={checked}
+                disabled={disabled}
+                onChange={(e) =>
+                    visitWithFilter(
+                        'exclude_health_checks',
+                        e.target.checked ? '1' : null,
+                    )
+                }
+            />
+            Exclude health checks
+        </label>
+    );
+}
+
+function UserPicker({
+    value,
+    users,
+}: {
+    value: string | null;
+    users?: EndUser[];
+}) {
+    // Without a list, still offer the remembered user so the trigger can show it.
+    const options =
+        users ?? (value ? [{ id: value, email: null, count: 0 }] : []);
+
+    return (
+        <Select
+            value={value ?? '__all__'}
+            onValueChange={(next) =>
+                visitWithFilter('user_id', next === '__all__' ? null : next)
+            }
+            disabled={!users}
+        >
+            <SelectTrigger
+                className="h-8 w-40 text-xs"
+                title={!users ? 'Not used on this page' : undefined}
+            >
+                <div className="flex min-w-0 items-center gap-1.5">
+                    <Users className="h-3.5 w-3.5 shrink-0" />
+                    <SelectValue placeholder="All Users" />
+                </div>
+            </SelectTrigger>
+            <SelectContent>
+                <SelectItem value="__all__">All Users</SelectItem>
+                {options.map((user) => (
+                    <SelectItem key={user.id} value={user.id}>
+                        {user.email ?? user.id}
+                        {users ? ` (${user.count})` : ''}
+                    </SelectItem>
+                ))}
+            </SelectContent>
+        </Select>
     );
 }
 
@@ -160,6 +275,11 @@ function EnvironmentPicker() {
         nextSelected.forEach((current) =>
             url.searchParams.append('env[]', current),
         );
+
+        // The server remembers the selection, so "all" has to be sent explicitly.
+        if (nextSelected.length === 0) {
+            url.searchParams.set('env', '');
+        }
 
         router.visit(url.pathname + url.search, {
             preserveScroll: true,

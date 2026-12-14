@@ -3,6 +3,7 @@
 use App\Http\Middleware\AuthenticateIngestRequest;
 use App\Http\Middleware\AuthenticateNightwatchIngest;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RememberProjectFilters;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\TrustProxies;
 use Illuminate\Foundation\Application;
@@ -26,6 +27,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(SecurityHeaders::class);
 
         $middleware->web(append: [
+            // Before HandleInertiaRequests, which shares the selected filters.
+            RememberProjectFilters::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::using(10),
         ]);
