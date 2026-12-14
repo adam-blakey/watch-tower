@@ -4,7 +4,6 @@ namespace App\Watch\Stats;
 
 use App\Models\CommandRun;
 use App\Models\Project;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -60,11 +59,6 @@ class CommandStats
             ->selectRaw('AVG(duration_ms) AS avg_duration')
             ->first();
 
-        $durations = (clone $base)
-            ->whereNotNull('duration_ms')
-            ->pluck('duration_ms')
-            ->all();
-
         return [
             'totals' => [
                 'total' => (int) ($stats?->total ?? 0),
@@ -75,7 +69,7 @@ class CommandStats
                 'min_ms' => $stats?->min_duration !== null ? (int) $stats->min_duration : null,
                 'max_ms' => $stats?->max_duration !== null ? (int) $stats->max_duration : null,
                 'avg_ms' => $stats?->avg_duration !== null ? (float) $stats->avg_duration : null,
-                'p95_ms' => $this->percentile($durations, 0.95),
+                'p95_ms' => Percentile::of($base, 'duration_ms'),
                 'threshold_ms' => null,
             ],
             'buckets' => $this->buckets($project, $range, $environments, $command),
@@ -102,19 +96,17 @@ class CommandStats
             ->groupBy('command')
             ->get();
 
-        $durationsByCommand = $this->durationsByCommand($project, $range, $environments, $search);
+        $p95ByCommand = Percentile::byGroup($base, 'duration_ms', ['command']);
 
         return $rows
-            ->map(function ($row) use ($durationsByCommand) {
-                $durations = $durationsByCommand[$row->command] ?? [];
-
+            ->map(function ($row) use ($p95ByCommand) {
                 return [
                     'command' => (string) $row->command,
                     'successful' => (int) $row->successful,
                     'failed' => (int) $row->failed,
                     'total' => (int) $row->total,
                     'avg_ms' => $row->avg_ms !== null ? (float) $row->avg_ms : null,
-                    'p95_ms' => $this->percentile($durations, 0.95),
+                    'p95_ms' => $p95ByCommand[$row->command] ?? null,
                 ];
             })
             ->sortBy('command')
@@ -189,89 +181,9 @@ class CommandStats
      */
     private function buckets(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $command = null): array
     {
-        $bucketCount = 60;
-        $totalSeconds = max(1, $range->from->diffInSeconds($range->to));
-        $bucketSeconds = max(1, intdiv($totalSeconds, $bucketCount));
-
-        $rows = $this->baseQuery($project, $range, $environments, $command)
-            ->orderBy('occurred_at')
-            ->get(['status', 'duration_ms', 'occurred_at']);
-
-        $start = $range->from->getTimestamp();
-        $buckets = [];
-
-        for ($i = 0; $i < $bucketCount; $i++) {
-            $buckets[$i] = [
-                'bucket' => CarbonImmutable::createFromTimestamp($start + $i * $bucketSeconds)->toIso8601String(),
-                'successful' => 0,
-                'failed' => 0,
-                'durations' => [],
-            ];
-        }
-
-        foreach ($rows as $row) {
-            $offset = $row->occurred_at->getTimestamp() - $start;
-            $idx = max(0, min($bucketCount - 1, intdiv($offset, $bucketSeconds)));
-
-            if ($row->status === 'failed') {
-                $buckets[$idx]['failed']++;
-            } elseif ($row->status === 'completed') {
-                $buckets[$idx]['successful']++;
-            }
-
-            if ($row->duration_ms !== null) {
-                $buckets[$idx]['durations'][] = (int) $row->duration_ms;
-            }
-        }
-
-        return array_map(function (array $bucket): array {
-            $durations = $bucket['durations'];
-            sort($durations);
-
-            return [
-                'bucket' => $bucket['bucket'],
-                'successful' => $bucket['successful'],
-                'failed' => $bucket['failed'],
-                'avg_duration' => $durations === [] ? null : array_sum($durations) / count($durations),
-                'p95_duration' => $this->percentile($durations, 0.95),
-            ];
-        }, $buckets);
-    }
-
-    /**
-     * @return array<string, list<int>>
-     */
-    private function durationsByCommand(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $search): array
-    {
-        $query = $this->baseQuery($project, $range, $environments)->whereNotNull('duration_ms');
-
-        if ($search !== null && $search !== '') {
-            $query->where('command', 'like', '%'.$search.'%');
-        }
-
-        $buckets = [];
-        $query->orderBy('duration_ms')
-            ->get(['command', 'duration_ms'])
-            ->each(function (CommandRun $run) use (&$buckets) {
-                $buckets[$run->command][] = (int) $run->duration_ms;
-            });
-
-        return $buckets;
-    }
-
-    /**
-     * @param  list<int|float>  $values
-     */
-    private function percentile(array $values, float $p): ?float
-    {
-        if ($values === []) {
-            return null;
-        }
-        $sorted = $values;
-        sort($sorted);
-
-        $index = (int) floor($p * (count($sorted) - 1));
-
-        return (float) $sorted[$index];
+        return TimeSeries::buckets($this->baseQuery($project, $range, $environments, $command), $range, [
+            'successful' => "SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END)",
+            'failed' => "SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END)",
+        ], 'duration_ms');
     }
 }

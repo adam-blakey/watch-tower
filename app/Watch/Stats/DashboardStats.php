@@ -6,8 +6,6 @@ use App\Models\ErrorOccurrence;
 use App\Models\Project;
 use App\Models\QueueJobRun;
 use App\Models\Trace;
-use Carbon\CarbonImmutable;
-use Carbon\CarbonInterface;
 
 class DashboardStats
 {
@@ -54,13 +52,12 @@ class DashboardStats
             ->selectRaw('AVG(duration_ms) AS avg_duration')
             ->first();
 
-        $durations = (clone $traces)
-            ->whereNotNull('duration_ms')
-            ->orderBy('duration_ms')
-            ->pluck('duration_ms')
-            ->all();
-
-        $buckets = $this->bucketTraces($project, $range, $environments);
+        // A missing status code charts as a success, as it always has.
+        $buckets = TimeSeries::buckets($traces, $range, [
+            'success' => 'SUM(CASE WHEN COALESCE(status_code, 0) < 400 THEN 1 ELSE 0 END)',
+            'client_error' => 'SUM(CASE WHEN status_code >= 400 AND status_code < 500 THEN 1 ELSE 0 END)',
+            'server_error' => 'SUM(CASE WHEN status_code >= 500 THEN 1 ELSE 0 END)',
+        ], 'duration_ms');
 
         return [
             'requests' => [
@@ -73,76 +70,11 @@ class DashboardStats
                 'min_ms' => $stats?->min_duration !== null ? (int) $stats->min_duration : null,
                 'max_ms' => $stats?->max_duration !== null ? (int) $stats->max_duration : null,
                 'avg_ms' => $stats?->avg_duration !== null ? (float) $stats->avg_duration : null,
-                'p95_ms' => $this->percentile($durations, 0.95),
-                'p99_ms' => $this->percentile($durations, 0.99),
+                'p95_ms' => Percentile::of($traces, 'duration_ms'),
+                'p99_ms' => Percentile::of($traces, 'duration_ms', 99),
             ],
             'buckets' => $buckets,
         ];
-    }
-
-    /**
-     * @return list<array{bucket: string, success: int, client_error: int, server_error: int, avg_duration: float|null, p95_duration: float|null}>
-     */
-    private function bucketTraces(Project $project, TimeRange $range, EnvironmentFilter $environments): array
-    {
-        $bucketCount = 60;
-        $totalSeconds = max(1, $range->from->diffInSeconds($range->to));
-        $bucketSeconds = max(1, intdiv($totalSeconds, $bucketCount));
-
-        $rows = Trace::query()
-            ->excludingStubs()
-            ->where('project_id', $project->id)
-            ->tap($environments->apply(...))
-            ->whereBetween('occurred_at', [$range->from, $range->to])
-            ->orderBy('occurred_at')
-            ->get(['status_code', 'duration_ms', 'occurred_at']);
-
-        $start = $range->from->getTimestamp();
-        $buckets = [];
-
-        for ($i = 0; $i < $bucketCount; $i++) {
-            $buckets[$i] = [
-                'bucket' => CarbonImmutable::createFromTimestamp($start + $i * $bucketSeconds)->toIso8601String(),
-                'success' => 0,
-                'client_error' => 0,
-                'server_error' => 0,
-                'durations' => [],
-            ];
-        }
-
-        foreach ($rows as $row) {
-            /** @var CarbonInterface $occurredAt */
-            $occurredAt = $row->occurred_at;
-            $offset = $occurredAt->getTimestamp() - $start;
-            $idx = max(0, min($bucketCount - 1, intdiv($offset, $bucketSeconds)));
-
-            $code = (int) ($row->status_code ?? 0);
-            if ($code >= 500) {
-                $buckets[$idx]['server_error']++;
-            } elseif ($code >= 400) {
-                $buckets[$idx]['client_error']++;
-            } else {
-                $buckets[$idx]['success']++;
-            }
-
-            if ($row->duration_ms !== null) {
-                $buckets[$idx]['durations'][] = (int) $row->duration_ms;
-            }
-        }
-
-        return array_map(function (array $bucket): array {
-            $durations = $bucket['durations'];
-            sort($durations);
-
-            return [
-                'bucket' => $bucket['bucket'],
-                'success' => $bucket['success'],
-                'client_error' => $bucket['client_error'],
-                'server_error' => $bucket['server_error'],
-                'avg_duration' => $durations === [] ? null : array_sum($durations) / count($durations),
-                'p95_duration' => $this->percentile($durations, 0.95),
-            ];
-        }, $buckets);
     }
 
     /**
@@ -182,12 +114,6 @@ class DashboardStats
             ->selectRaw('AVG(duration_ms) AS avg_duration')
             ->first();
 
-        $durations = (clone $jobs)
-            ->whereNotNull('duration_ms')
-            ->pluck('duration_ms')
-            ->all();
-        sort($durations);
-
         return [
             'total' => (int) ($stats?->total ?? 0),
             'failed' => (int) ($stats?->failed ?? 0),
@@ -197,66 +123,12 @@ class DashboardStats
                 'min_ms' => $stats?->min_duration !== null ? (int) $stats->min_duration : null,
                 'max_ms' => $stats?->max_duration !== null ? (int) $stats->max_duration : null,
                 'avg_ms' => $stats?->avg_duration !== null ? (float) $stats->avg_duration : null,
-                'p95_ms' => $this->percentile($durations, 0.95),
+                'p95_ms' => Percentile::of($jobs, 'duration_ms'),
             ],
-            'buckets' => $this->bucketJobs($project, $range, $environments),
+            'buckets' => TimeSeries::buckets($jobs, $range, [
+                'total' => 'COUNT(*)',
+                'failed' => "SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END)",
+            ], timeColumn: 'created_at'),
         ];
-    }
-
-    /**
-     * @return list<array{bucket: string, total: int, failed: int}>
-     */
-    private function bucketJobs(Project $project, TimeRange $range, EnvironmentFilter $environments): array
-    {
-        $bucketCount = 60;
-        $totalSeconds = max(1, $range->from->diffInSeconds($range->to));
-        $bucketSeconds = max(1, intdiv($totalSeconds, $bucketCount));
-
-        $rows = QueueJobRun::query()
-            ->where('project_id', $project->id)
-            ->tap($environments->apply(...))
-            ->whereBetween('created_at', [$range->from, $range->to])
-            ->orderBy('created_at')
-            ->get(['status', 'created_at']);
-
-        $start = $range->from->getTimestamp();
-        $buckets = [];
-
-        for ($i = 0; $i < $bucketCount; $i++) {
-            $buckets[$i] = [
-                'bucket' => CarbonImmutable::createFromTimestamp($start + $i * $bucketSeconds)->toIso8601String(),
-                'total' => 0,
-                'failed' => 0,
-            ];
-        }
-
-        foreach ($rows as $row) {
-            $createdAt = $row->created_at;
-            $offset = $createdAt->getTimestamp() - $start;
-            $idx = max(0, min($bucketCount - 1, intdiv($offset, $bucketSeconds)));
-
-            $buckets[$idx]['total']++;
-            if ($row->status === 'failed') {
-                $buckets[$idx]['failed']++;
-            }
-        }
-
-        return array_values($buckets);
-    }
-
-    /**
-     * @param  list<int|float>  $sortedOrUnsorted
-     */
-    private function percentile(array $sortedOrUnsorted, float $p): ?float
-    {
-        if ($sortedOrUnsorted === []) {
-            return null;
-        }
-        $values = $sortedOrUnsorted;
-        sort($values);
-
-        $index = (int) floor(($p) * (count($values) - 1));
-
-        return (float) $values[$index];
     }
 }

@@ -4,7 +4,6 @@ namespace App\Watch\Stats;
 
 use App\Models\Project;
 use App\Models\TraceQuery;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -84,11 +83,6 @@ class QueryStats
             ->selectRaw('AVG(duration_ms) AS avg_duration')
             ->first();
 
-        $durations = (clone $base)
-            ->pluck('duration_ms')
-            ->map(fn ($value) => (float) $value)
-            ->all();
-
         return [
             'totals' => [
                 'total' => (int) ($stats?->total ?? 0),
@@ -96,7 +90,7 @@ class QueryStats
                 'min_ms' => $stats?->min_duration !== null ? (float) $stats->min_duration : null,
                 'max_ms' => $stats?->max_duration !== null ? (float) $stats->max_duration : null,
                 'avg_ms' => $stats?->avg_duration !== null ? (float) $stats->avg_duration : null,
-                'p95_ms' => $this->percentile($durations, 0.95),
+                'p95_ms' => Percentile::of($base, 'duration_ms'),
             ],
             'buckets' => $this->buckets($project, $range, $environments, $sql, $connection),
         ];
@@ -122,12 +116,11 @@ class QueryStats
             ->groupBy('sql')
             ->get();
 
-        $durationsBySql = $this->durationsBySql($project, $range, $environments, $search, $connection);
+        $p95BySql = Percentile::byGroup($base, 'duration_ms', ['sql']);
 
         $items = $rows
-            ->map(function ($row) use ($durationsBySql) {
+            ->map(function ($row) use ($p95BySql) {
                 $sql = (string) $row->sql;
-                $durations = $durationsBySql[$sql] ?? [];
 
                 return [
                     'hash' => sha1($sql),
@@ -136,7 +129,7 @@ class QueryStats
                     'total' => (int) $row->total,
                     'total_ms' => (float) $row->total_ms,
                     'avg_ms' => $row->avg_ms !== null ? (float) $row->avg_ms : null,
-                    'p95_ms' => $this->percentile($durations, 0.95),
+                    'p95_ms' => $p95BySql[$sql] ?? null,
                     'location' => null,
                     'locations_count' => 0,
                 ];
@@ -164,10 +157,8 @@ class QueryStats
     public function queryDetail(Project $project, TimeRange $range, EnvironmentFilter $environments, string $hash, ?string $connection = null): ?array
     {
         $sql = $this->baseQuery($project, $range, $environments, connection: $connection)
-            ->select('sql')
-            ->get()
+            ->distinct()
             ->pluck('sql')
-            ->unique()
             ->first(fn (string $value) => sha1($value) === $hash);
 
         if ($sql === null) {
@@ -269,64 +260,9 @@ class QueryStats
      */
     private function buckets(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $sql = null, ?string $connection = null): array
     {
-        $bucketCount = 60;
-        $totalSeconds = max(1, $range->from->diffInSeconds($range->to));
-        $bucketSeconds = max(1, intdiv($totalSeconds, $bucketCount));
-
-        $rows = $this->baseQuery($project, $range, $environments, $sql, $connection)
-            ->orderBy('occurred_at')
-            ->get(['duration_ms', 'occurred_at']);
-
-        $start = $range->from->getTimestamp();
-        $buckets = [];
-
-        for ($i = 0; $i < $bucketCount; $i++) {
-            $buckets[$i] = [
-                'bucket' => CarbonImmutable::createFromTimestamp($start + $i * $bucketSeconds)->toIso8601String(),
-                'count' => 0,
-                'durations' => [],
-            ];
-        }
-
-        foreach ($rows as $row) {
-            $offset = $row->occurred_at->getTimestamp() - $start;
-            $idx = max(0, min($bucketCount - 1, intdiv($offset, $bucketSeconds)));
-            $buckets[$idx]['count']++;
-            $buckets[$idx]['durations'][] = (float) $row->duration_ms;
-        }
-
-        return array_map(function (array $bucket): array {
-            $durations = $bucket['durations'];
-            sort($durations);
-
-            return [
-                'bucket' => $bucket['bucket'],
-                'count' => $bucket['count'],
-                'avg_duration' => $durations === [] ? null : array_sum($durations) / count($durations),
-                'p95_duration' => $this->percentile($durations, 0.95),
-            ];
-        }, $buckets);
-    }
-
-    /**
-     * @return array<string, list<float>>
-     */
-    private function durationsBySql(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $search, ?string $connection = null): array
-    {
-        $query = $this->baseQuery($project, $range, $environments, connection: $connection);
-
-        if ($search !== null && $search !== '') {
-            $query->where('sql', 'like', '%'.$search.'%');
-        }
-
-        $buckets = [];
-        $query->orderBy('duration_ms')
-            ->get(['sql', 'duration_ms'])
-            ->each(function (TraceQuery $row) use (&$buckets) {
-                $buckets[$row->sql][] = (float) $row->duration_ms;
-            });
-
-        return $buckets;
+        return TimeSeries::buckets($this->baseQuery($project, $range, $environments, $sql, $connection), $range, [
+            'count' => 'COUNT(*)',
+        ], 'duration_ms');
     }
 
     private function formatLocation(string $file, ?int $line): string
@@ -391,21 +327,5 @@ class QueryStats
             });
 
         return $locations;
-    }
-
-    /**
-     * @param  list<int|float>  $values
-     */
-    private function percentile(array $values, float $p): ?float
-    {
-        if ($values === []) {
-            return null;
-        }
-        $sorted = $values;
-        sort($sorted);
-
-        $index = (int) floor($p * (count($sorted) - 1));
-
-        return (float) $sorted[$index];
     }
 }
