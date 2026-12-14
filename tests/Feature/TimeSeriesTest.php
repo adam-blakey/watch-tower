@@ -38,7 +38,7 @@ it('groups rows into buckets in the database', function () {
         'server_error' => 'SUM(CASE WHEN status_code >= 500 THEN 1 ELSE 0 END)',
     ], 'duration_ms');
 
-    expect($buckets)->toHaveCount(TimeSeries::BUCKET_COUNT)
+    expect($buckets)->toHaveCount(TimeSeries::MAX_BUCKETS)
         ->and($buckets[0])->toBe([
             'bucket' => $this->from->toIso8601String(),
             'total' => 2,

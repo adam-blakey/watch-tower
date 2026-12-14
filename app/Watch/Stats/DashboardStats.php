@@ -36,6 +36,12 @@ class DashboardStats
      */
     private function activity(Project $project, TimeRange $range, EnvironmentFilter $environments): array
     {
+        $rolledUp = RequestRollups::summary($project, $range, $environments);
+
+        if ($rolledUp !== null) {
+            return ['requests' => $rolledUp['totals'], 'duration' => $rolledUp['duration'], 'buckets' => $rolledUp['buckets']];
+        }
+
         $traces = Trace::query()
             ->excludingStubs()
             ->where('project_id', $project->id)

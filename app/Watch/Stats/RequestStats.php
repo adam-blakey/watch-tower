@@ -5,6 +5,7 @@ namespace App\Watch\Stats;
 use App\Models\Project;
 use App\Models\Trace;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 
 class RequestStats
 {
@@ -36,6 +37,13 @@ class RequestStats
      */
     public function summary(Project $project, TimeRange $range, EnvironmentFilter $environments, ?string $userId = null, ?string $status = null, bool $excludeHealthChecks = false): array
     {
+        $unfiltered = ($userId === null || $userId === '') && $status === null && ! $excludeHealthChecks;
+        $rolledUp = $unfiltered ? RequestRollups::summary($project, $range, $environments) : null;
+
+        if ($rolledUp !== null) {
+            return ['totals' => $rolledUp['totals'], 'duration' => Arr::except($rolledUp['duration'], 'p99_ms'), 'buckets' => $rolledUp['buckets']];
+        }
+
         $base = $this->baseQuery($project, $range, $environments, $userId, $status, $excludeHealthChecks);
 
         $stats = (clone $base)

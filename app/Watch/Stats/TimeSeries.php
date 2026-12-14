@@ -3,6 +3,7 @@
 namespace App\Watch\Stats;
 
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use LogicException;
@@ -10,10 +11,13 @@ use LogicException;
 /**
  * Splits a time range into equal buckets for the charts and lets the database group the rows into them, so a page
  * reads one row per bucket instead of every row in the range.
+ *
+ * A range gets up to 60 buckets. Buckets of an hour or more last a whole number of hours, so on a range that starts
+ * on the hour every bucket holds whole hourly rollups.
  */
 final class TimeSeries
 {
-    public const BUCKET_COUNT = 60;
+    public const MAX_BUCKETS = 60;
 
     /**
      * One entry per bucket, oldest first: its start time, each of the given aggregates as an integer and, when a
@@ -56,7 +60,7 @@ final class TimeSeries
             }
 
             return $bucket;
-        }, self::labels($range), range(0, self::BUCKET_COUNT - 1));
+        }, self::labels($range), range(0, self::bucketCount($range) - 1));
     }
 
     /**
@@ -82,20 +86,42 @@ final class TimeSeries
      *
      * @return list<string>
      */
-    private static function labels(TimeRange $range): array
+    public static function labels(TimeRange $range): array
     {
         $start = $range->from->getTimestamp();
         $seconds = self::bucketSeconds($range);
 
         return array_map(
             fn (int $index): string => CarbonImmutable::createFromTimestamp($start + $index * $seconds)->toIso8601String(),
-            range(0, self::BUCKET_COUNT - 1),
+            range(0, self::bucketCount($range) - 1),
         );
     }
 
-    private static function bucketSeconds(TimeRange $range): int
+    /**
+     * The bucket a moment falls in. The seconds left over at the end of the range belong to the last bucket.
+     */
+    public static function bucketIndex(TimeRange $range, CarbonInterface $at): int
     {
-        return max(1, intdiv(max(1, (int) $range->from->diffInSeconds($range->to)), self::BUCKET_COUNT));
+        $index = intdiv(max(0, $at->getTimestamp() - $range->from->getTimestamp()), self::bucketSeconds($range));
+
+        return min($index, self::bucketCount($range) - 1);
+    }
+
+    public static function bucketSeconds(TimeRange $range): int
+    {
+        $seconds = max(1, intdiv(self::rangeSeconds($range), self::MAX_BUCKETS));
+
+        return $seconds < 3600 ? $seconds : (int) round($seconds / 3600) * 3600;
+    }
+
+    private static function bucketCount(TimeRange $range): int
+    {
+        return min(self::MAX_BUCKETS, (int) ceil(self::rangeSeconds($range) / self::bucketSeconds($range)));
+    }
+
+    private static function rangeSeconds(TimeRange $range): int
+    {
+        return max(1, (int) $range->from->diffInSeconds($range->to));
     }
 
     /**
@@ -108,7 +134,7 @@ final class TimeSeries
     {
         $column = $query->getGrammar()->wrap($timeColumn);
         $seconds = self::bucketSeconds($range);
-        $last = self::BUCKET_COUNT - 1;
+        $last = self::bucketCount($range) - 1;
 
         $index = match ($query->getConnection()->getDriverName()) {
             'sqlite' => "((strftime('%s', {$column}) - strftime('%s', ?)) / {$seconds})",
