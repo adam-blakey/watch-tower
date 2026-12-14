@@ -80,6 +80,7 @@ export default function Dashboard({ stats, selectedRange }: Props) {
                 title="Dashboard"
                 breadcrumbs={[{ label: 'Activity' }, { label: 'Dashboard' }]}
                 selectedRange={selectedRange}
+                healthChecks
                 onRangeChange={(range) => {
                     const url = new URL(window.location.href);
                     url.searchParams.set('range', range);

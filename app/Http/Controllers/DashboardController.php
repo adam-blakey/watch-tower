@@ -38,9 +38,10 @@ class DashboardController extends Controller
     {
         $range = TimeRange::fromLabel($request->string('range', '24h')->toString());
         $environments = EnvironmentFilter::fromRequest($request, $project);
+        $excludeHealthChecks = $request->boolean('exclude_health_checks');
 
         return Inertia::render('projects/dashboard', [
-            'stats' => Inertia::defer(fn () => StatsCache::remember('dashboard', $project, $range, $environments, [], fn () => $stats->forProject($project, $range, $environments))),
+            'stats' => Inertia::defer(fn () => StatsCache::remember('dashboard', $project, $range, $environments, [$excludeHealthChecks], fn () => $stats->forProject($project, $range, $environments, $excludeHealthChecks))),
             'selectedRange' => $range->label,
         ]);
     }

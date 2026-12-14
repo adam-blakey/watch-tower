@@ -17,7 +17,7 @@ class DashboardStats
      *   jobs: array<string, mixed>
      * }
      */
-    public function forProject(Project $project, TimeRange $range, EnvironmentFilter $environments): array
+    public function forProject(Project $project, TimeRange $range, EnvironmentFilter $environments, bool $excludeHealthChecks = false): array
     {
         return [
             'range' => [
@@ -25,7 +25,7 @@ class DashboardStats
                 'to' => $range->to->toIso8601String(),
                 'label' => $range->label,
             ],
-            'activity' => $this->activity($project, $range, $environments),
+            'activity' => $this->activity($project, $range, $environments, $excludeHealthChecks),
             'exceptions' => $this->exceptions($project, $range, $environments),
             'jobs' => $this->jobs($project, $range, $environments),
         ];
@@ -34,9 +34,10 @@ class DashboardStats
     /**
      * @return array<string, mixed>
      */
-    private function activity(Project $project, TimeRange $range, EnvironmentFilter $environments): array
+    private function activity(Project $project, TimeRange $range, EnvironmentFilter $environments, bool $excludeHealthChecks): array
     {
-        $rolledUp = RequestRollups::summary($project, $range, $environments);
+        // Rollups count every request, so they can't leave health checks out.
+        $rolledUp = $excludeHealthChecks ? null : RequestRollups::summary($project, $range, $environments);
 
         if ($rolledUp !== null) {
             return ['requests' => $rolledUp['totals'], 'duration' => $rolledUp['duration'], 'buckets' => $rolledUp['buckets']];
@@ -46,7 +47,8 @@ class DashboardStats
             ->excludingStubs()
             ->where('project_id', $project->id)
             ->tap($environments->apply(...))
-            ->whereBetween('occurred_at', [$range->from, $range->to]);
+            ->whereBetween('occurred_at', [$range->from, $range->to])
+            ->when($excludeHealthChecks, fn ($query) => $query->whereNotIn('uri', RequestStats::HEALTH_CHECK_URIS));
 
         $stats = (clone $traces)
             ->selectRaw('COUNT(*) AS total')
