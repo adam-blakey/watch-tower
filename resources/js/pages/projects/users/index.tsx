@@ -34,6 +34,7 @@ import {
 } from '@/components/ui/table';
 import { AppLayout } from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
+import requestsRoutes from '@/routes/projects/requests';
 import usersRoutes from '@/routes/projects/users';
 import type { SharedProps } from '@/types/inertia';
 
@@ -312,6 +313,16 @@ function UserRowTr({
     const href = usersRoutes.show([slug, row.environment.slug, row.id], {
         query: { range },
     }).url;
+    // User ids are only unique within an environment, so the drill-down stays in this user's.
+    const requestsHref = (status: 'client_error' | 'server_error') =>
+        requestsRoutes.index(slug, {
+            query: {
+                user_id: row.id,
+                env: [row.environment.slug],
+                range,
+                status,
+            },
+        }).url;
 
     return (
         <TableRow className="cursor-pointer hover:bg-muted/50">
@@ -345,6 +356,11 @@ function UserRowTr({
             <NumericCell
                 value={row.requests_4xx}
                 muted={row.requests_4xx === 0}
+                href={
+                    row.requests_4xx > 0
+                        ? requestsHref('client_error')
+                        : undefined
+                }
                 prefix={
                     row.requests_4xx > 0 ? (
                         <TriangleAlert className="mr-1 inline-block h-3.5 w-3.5 text-amber-500" />
@@ -359,6 +375,11 @@ function UserRowTr({
             <NumericCell
                 value={row.requests_5xx}
                 muted={row.requests_5xx === 0}
+                href={
+                    row.requests_5xx > 0
+                        ? requestsHref('server_error')
+                        : undefined
+                }
                 prefix={
                     row.requests_5xx > 0 ? (
                         <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-rose-500" />
@@ -402,12 +423,14 @@ function NumericCell({
     bold,
     prefix,
     color,
+    href,
 }: {
     value: number;
     muted?: boolean;
     bold?: boolean;
     prefix?: React.ReactNode;
     color?: string;
+    href?: string;
 }) {
     return (
         <TableCell
@@ -418,8 +441,17 @@ function NumericCell({
                 color,
             )}
         >
-            {prefix}
-            {value}
+            {href ? (
+                <Link href={href} className="hover:underline">
+                    {prefix}
+                    {value}
+                </Link>
+            ) : (
+                <>
+                    {prefix}
+                    {value}
+                </>
+            )}
         </TableCell>
     );
 }

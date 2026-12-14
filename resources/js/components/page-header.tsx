@@ -206,9 +206,13 @@ function UserPicker({
     value: string | null;
     users?: EndUser[];
 }) {
-    // Without a list, still offer the remembered user so the trigger can show it.
-    const options =
-        users ?? (value ? [{ id: value, email: null, count: 0 }] : []);
+    // The selected user may be outside the list (or the page has none), so still offer it for the trigger to show.
+    const options = [
+        ...(users ?? []),
+        ...(value && !users?.some((user) => user.id === value)
+            ? [{ id: value, email: null, count: null }]
+            : []),
+    ];
 
     return (
         <Select
@@ -232,7 +236,7 @@ function UserPicker({
                 {options.map((user) => (
                     <SelectItem key={user.id} value={user.id}>
                         {user.email ?? user.id}
-                        {users ? ` (${user.count})` : ''}
+                        {user.count !== null ? ` (${user.count})` : ''}
                     </SelectItem>
                 ))}
             </SelectContent>

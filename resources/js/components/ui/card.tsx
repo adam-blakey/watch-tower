@@ -1,9 +1,19 @@
 import * as React from 'react';
 
+import { useIsNavigating } from '@/hooks/use-is-navigating';
 import { cn } from '@/lib/utils';
 
 function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-    return <div className={cn('rounded-xl border bg-card text-card-foreground shadow-sm', className)} {...props} />;
+    const isNavigating = useIsNavigating();
+
+    return (
+        <div
+            className={cn('rounded-xl border bg-card text-card-foreground shadow-sm', className)}
+            data-loading={isNavigating || undefined}
+            aria-busy={isNavigating || undefined}
+            {...props}
+        />
+    );
 }
 
 function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
