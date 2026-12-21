@@ -34,6 +34,7 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { AppLayout } from '@/layouts/app-layout';
+import { timeAxis, formatBucketTime } from '@/lib/time-axis';
 import { cn } from '@/lib/utils';
 import mailRoutes from '@/routes/projects/mail';
 import type { SharedProps } from '@/types/inertia';
@@ -297,7 +298,7 @@ function Numeric({
 function MailsCard({ summary }: { summary: Summary }) {
     const { totals, buckets } = summary;
     const data = buckets.map((b) => ({
-        time: formatTime(b.bucket),
+        time: b.bucket,
         Mails: b.count,
     }));
 
@@ -335,10 +336,7 @@ function MailsCard({ summary }: { summary: Summary }) {
                                     fontSize: 10,
                                     fill: 'var(--color-muted-foreground)',
                                 }}
-                                interval={Math.max(
-                                    0,
-                                    Math.floor(data.length / 6),
-                                )}
+                                {...timeAxis(data)}
                             />
                             <YAxis
                                 tick={{
@@ -348,6 +346,7 @@ function MailsCard({ summary }: { summary: Summary }) {
                                 width={28}
                             />
                             <Tooltip
+                                labelFormatter={formatBucketTime}
                                 cursor={{ fill: 'var(--color-muted)' }}
                                 contentStyle={tooltipStyle}
                             />
@@ -367,7 +366,7 @@ function MailsCard({ summary }: { summary: Summary }) {
 function DurationCard({ summary }: { summary: Summary }) {
     const { totals, buckets } = summary;
     const data = buckets.map((b) => ({
-        time: formatTime(b.bucket),
+        time: b.bucket,
         avg: b.avg_duration,
         p95: b.p95_duration,
     }));
@@ -423,10 +422,7 @@ function DurationCard({ summary }: { summary: Summary }) {
                                     fontSize: 10,
                                     fill: 'var(--color-muted-foreground)',
                                 }}
-                                interval={Math.max(
-                                    0,
-                                    Math.floor(data.length / 6),
-                                )}
+                                {...timeAxis(data)}
                             />
                             <YAxis
                                 tick={{
@@ -437,6 +433,7 @@ function DurationCard({ summary }: { summary: Summary }) {
                                 unit="ms"
                             />
                             <Tooltip
+                                labelFormatter={formatBucketTime}
                                 contentStyle={tooltipStyle}
                                 formatter={(value) =>
                                     value == null
@@ -562,13 +559,6 @@ function formatMs(value: number | null): string {
     }
 
     return `${value.toFixed(2)}ms`;
-}
-
-function formatTime(iso: string): string {
-    return new Date(iso).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-    });
 }
 
 const tooltipStyle = {

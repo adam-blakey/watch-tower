@@ -38,6 +38,7 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { AppLayout } from '@/layouts/app-layout';
+import { timeAxis, formatBucketTime } from '@/lib/time-axis';
 import { cn } from '@/lib/utils';
 
 type Bucket = {
@@ -459,7 +460,7 @@ function RequestsCard({
 
     const { totals, buckets } = summary;
     const data = buckets.map((b) => ({
-        time: formatTime(b.bucket),
+        time: b.bucket,
         '1/2/3XX': b.success,
         '4XX': b.client_error,
         '5XX': b.server_error,
@@ -521,10 +522,7 @@ function RequestsCard({
                                     fontSize: 10,
                                     fill: 'var(--color-muted-foreground)',
                                 }}
-                                interval={Math.max(
-                                    0,
-                                    Math.floor(data.length / 6),
-                                )}
+                                {...timeAxis(data)}
                             />
                             <YAxis
                                 tick={{
@@ -534,6 +532,7 @@ function RequestsCard({
                                 width={28}
                             />
                             <Tooltip
+                                labelFormatter={formatBucketTime}
                                 cursor={{ fill: 'var(--color-muted)' }}
                                 contentStyle={tooltipStyle}
                             />
@@ -566,7 +565,7 @@ function RequestsCard({
 function DurationCard({ summary }: { summary: Summary }) {
     const { duration, buckets } = summary;
     const data = buckets.map((b) => ({
-        time: formatTime(b.bucket),
+        time: b.bucket,
         avg: b.avg_duration,
         p95: b.p95_duration,
     }));
@@ -620,10 +619,7 @@ function DurationCard({ summary }: { summary: Summary }) {
                                     fontSize: 10,
                                     fill: 'var(--color-muted-foreground)',
                                 }}
-                                interval={Math.max(
-                                    0,
-                                    Math.floor(data.length / 6),
-                                )}
+                                {...timeAxis(data)}
                             />
                             <YAxis
                                 tick={{
@@ -634,6 +630,7 @@ function DurationCard({ summary }: { summary: Summary }) {
                                 unit="ms"
                             />
                             <Tooltip
+                                labelFormatter={formatBucketTime}
                                 contentStyle={tooltipStyle}
                                 formatter={(value) =>
                                     value == null
@@ -675,14 +672,14 @@ function RouteDetailPanel({
     onClose: () => void;
 }) {
     const reqData = detail.buckets.map((b) => ({
-        time: formatTime(b.bucket),
+        time: b.bucket,
         '1/2/3XX': b.success,
         '4XX': b.client_error,
         '5XX': b.server_error,
     }));
 
     const durData = detail.buckets.map((b) => ({
-        time: formatTime(b.bucket),
+        time: b.bucket,
         avg: b.avg_duration,
         p95: b.p95_duration,
     }));
@@ -762,10 +759,7 @@ function RouteDetailPanel({
                                                 fontSize: 10,
                                                 fill: 'var(--color-muted-foreground)',
                                             }}
-                                            interval={Math.max(
-                                                0,
-                                                Math.floor(reqData.length / 6),
-                                            )}
+                                            {...timeAxis(reqData)}
                                         />
                                         <YAxis
                                             tick={{
@@ -775,6 +769,7 @@ function RouteDetailPanel({
                                             width={28}
                                         />
                                         <Tooltip
+                                            labelFormatter={formatBucketTime}
                                             cursor={{
                                                 fill: 'var(--color-muted)',
                                             }}
@@ -836,10 +831,7 @@ function RouteDetailPanel({
                                                 fontSize: 10,
                                                 fill: 'var(--color-muted-foreground)',
                                             }}
-                                            interval={Math.max(
-                                                0,
-                                                Math.floor(durData.length / 6),
-                                            )}
+                                            {...timeAxis(durData)}
                                         />
                                         <YAxis
                                             tick={{
@@ -850,6 +842,7 @@ function RouteDetailPanel({
                                             unit="ms"
                                         />
                                         <Tooltip
+                                            labelFormatter={formatBucketTime}
                                             contentStyle={tooltipStyle}
                                             formatter={(value) =>
                                                 value == null
@@ -1157,13 +1150,6 @@ function formatBytes(value: number | null): string {
     }
 
     return `${Math.round(value)} B`;
-}
-
-function formatTime(iso: string): string {
-    return new Date(iso).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-    });
 }
 
 function formatRelative(iso: string | null): string {

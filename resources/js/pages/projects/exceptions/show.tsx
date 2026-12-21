@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { AppLayout } from '@/layouts/app-layout';
+import { formatBucketTime } from '@/lib/time-axis';
 import { cn } from '@/lib/utils';
 import exceptions from '@/routes/projects/exceptions';
 import type { SharedProps } from '@/types/inertia';
@@ -272,7 +273,7 @@ function OccurrenceChip({ label, value }: { label: string; value: number }) {
 function OccurrencesCard({ exception }: { exception: ExceptionDetail }) {
     const buckets = exception.buckets ?? [];
     const data = buckets.map((b) => ({
-        time: formatTime(b.bucket),
+        time: b.bucket,
         Handled: b.handled,
         Unhandled: b.unhandled,
     }));
@@ -317,6 +318,7 @@ function OccurrencesCard({ exception }: { exception: ExceptionDetail }) {
                             />
                             <YAxis hide />
                             <Tooltip
+                                labelFormatter={formatBucketTime}
                                 cursor={{ fill: 'var(--color-muted)' }}
                                 contentStyle={tooltipStyle}
                             />
@@ -854,13 +856,6 @@ function Legend({ color, label }: { color: string; label: string }) {
 
 function formatNumber(value: number): string {
     return new Intl.NumberFormat().format(value);
-}
-
-function formatTime(iso: string): string {
-    return new Date(iso).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-    });
 }
 
 function formatAbsolute(iso: string | null): string {

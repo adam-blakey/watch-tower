@@ -33,6 +33,7 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { AppLayout } from '@/layouts/app-layout';
+import { timeAxis, formatBucketTime } from '@/lib/time-axis';
 import { cn } from '@/lib/utils';
 import requestsRoutes from '@/routes/projects/requests';
 import usersRoutes from '@/routes/projects/users';
@@ -458,7 +459,7 @@ function NumericCell({
 
 function AuthenticatedUsersCard({ summary }: { summary: Summary }) {
     const data = summary.user_buckets.map((b) => ({
-        time: formatTime(b.bucket),
+        time: b.bucket,
         Users: b.count,
     }));
 
@@ -491,10 +492,7 @@ function AuthenticatedUsersCard({ summary }: { summary: Summary }) {
                                     fontSize: 10,
                                     fill: 'var(--color-muted-foreground)',
                                 }}
-                                interval={Math.max(
-                                    0,
-                                    Math.floor(data.length / 6),
-                                )}
+                                {...timeAxis(data)}
                             />
                             <YAxis
                                 tick={{
@@ -504,6 +502,7 @@ function AuthenticatedUsersCard({ summary }: { summary: Summary }) {
                                 width={28}
                             />
                             <Tooltip
+                                labelFormatter={formatBucketTime}
                                 cursor={{ fill: 'var(--color-muted)' }}
                                 contentStyle={tooltipStyle}
                             />
@@ -522,7 +521,7 @@ function AuthenticatedUsersCard({ summary }: { summary: Summary }) {
 
 function RequestsBreakdownCard({ summary }: { summary: Summary }) {
     const data = summary.request_buckets.map((b) => ({
-        time: formatTime(b.bucket),
+        time: b.bucket,
         Authenticated: b.authenticated,
         Guest: b.guest,
     }));
@@ -581,10 +580,7 @@ function RequestsBreakdownCard({ summary }: { summary: Summary }) {
                                     fontSize: 10,
                                     fill: 'var(--color-muted-foreground)',
                                 }}
-                                interval={Math.max(
-                                    0,
-                                    Math.floor(data.length / 6),
-                                )}
+                                {...timeAxis(data)}
                             />
                             <YAxis
                                 tick={{
@@ -594,6 +590,7 @@ function RequestsBreakdownCard({ summary }: { summary: Summary }) {
                                 width={28}
                             />
                             <Tooltip
+                                labelFormatter={formatBucketTime}
                                 cursor={{ fill: 'var(--color-muted)' }}
                                 contentStyle={tooltipStyle}
                             />
@@ -691,13 +688,6 @@ function formatCompact(value: number): string {
     }
 
     return new Intl.NumberFormat().format(value);
-}
-
-function formatTime(iso: string): string {
-    return new Date(iso).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-    });
 }
 
 function formatLastSeen(iso: string | null): string {

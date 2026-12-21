@@ -23,6 +23,7 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { AppLayout } from '@/layouts/app-layout';
+import { timeAxis, formatBucketTime } from '@/lib/time-axis';
 import { cn } from '@/lib/utils';
 import exceptionsRoutes from '@/routes/projects/exceptions';
 import jobsRoutes from '@/routes/projects/jobs';
@@ -222,7 +223,7 @@ function FilterChip({
 
 function RequestsCard({ user }: { user: UserDetail }) {
     const data = user.request_buckets.map((b) => ({
-        time: formatTime(b.bucket),
+        time: b.bucket,
         '1/2/3XX': b.success,
         '4XX': b.client_error,
         '5XX': b.server_error,
@@ -289,10 +290,7 @@ function RequestsCard({ user }: { user: UserDetail }) {
                                     fontSize: 10,
                                     fill: 'var(--color-muted-foreground)',
                                 }}
-                                interval={Math.max(
-                                    0,
-                                    Math.floor(data.length / 6),
-                                )}
+                                {...timeAxis(data)}
                             />
                             <YAxis
                                 tick={{
@@ -302,6 +300,7 @@ function RequestsCard({ user }: { user: UserDetail }) {
                                 width={28}
                             />
                             <Tooltip
+                                labelFormatter={formatBucketTime}
                                 cursor={{ fill: 'var(--color-muted)' }}
                                 contentStyle={tooltipStyle}
                             />
@@ -575,13 +574,6 @@ function Stat({
             <div className={cn('text-base font-semibold', accent)}>{value}</div>
         </div>
     );
-}
-
-function formatTime(iso: string): string {
-    return new Date(iso).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-    });
 }
 
 function formatDate(iso: string | null): string {

@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AppLayout } from '@/layouts/app-layout';
+import { timeAxis, numericTimeAxis, formatBucketTime } from '@/lib/time-axis';
 import { cn } from '@/lib/utils';
 import httpClientRoutes from '@/routes/projects/http-client';
 import type { SharedProps } from '@/types/inertia';
@@ -429,7 +430,7 @@ function statusBucket(status: number | null): StatusFilter {
 
 function RequestsCard({ detail }: { detail: Detail }) {
     const data = detail.buckets.map((b) => ({
-        time: formatTime(b.bucket),
+        time: b.bucket,
         '1xx': b['1xx'],
         '2xx': b['2xx'],
         '3xx': b['3xx'],
@@ -503,10 +504,7 @@ function RequestsCard({ detail }: { detail: Detail }) {
                                     fontSize: 10,
                                     fill: 'var(--color-muted-foreground)',
                                 }}
-                                interval={Math.max(
-                                    0,
-                                    Math.floor(data.length / 6),
-                                )}
+                                {...timeAxis(data)}
                             />
                             <YAxis
                                 tick={{
@@ -516,6 +514,7 @@ function RequestsCard({ detail }: { detail: Detail }) {
                                 width={28}
                             />
                             <Tooltip
+                                labelFormatter={formatBucketTime}
                                 cursor={{ fill: 'var(--color-muted)' }}
                                 contentStyle={tooltipStyle}
                             />
@@ -643,14 +642,13 @@ function DurationCard({ detail }: { detail: Detail }) {
                             <XAxis
                                 type="number"
                                 dataKey="x"
-                                domain={['dataMin', 'dataMax']}
+                                {...numericTimeAxis(
+                                    detail.buckets.map((b) => b.bucket),
+                                )}
                                 tick={{
                                     fontSize: 10,
                                     fill: 'var(--color-muted-foreground)',
                                 }}
-                                tickFormatter={(value) =>
-                                    formatTime(new Date(value).toISOString())
-                                }
                             />
                             <YAxis
                                 type="number"
@@ -752,13 +750,6 @@ function formatMs(value: number | null): string {
     }
 
     return `${value.toFixed(2)}ms`;
-}
-
-function formatTime(iso: string): string {
-    return new Date(iso).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-    });
 }
 
 function formatStamp(iso: string | null | undefined): string {
