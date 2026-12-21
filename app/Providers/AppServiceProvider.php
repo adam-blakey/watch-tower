@@ -120,6 +120,8 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define('manage-projects', fn (User $user) => $user->isSuperAdmin());
 
+        Gate::define('manage-email', fn (User $user) => $user->isSuperAdmin());
+
         Gate::define('view-project', fn (User $user, Project $project) => $user->isSuperAdmin()
             || $project->admins()->whereKey($user->getKey())->exists());
     }

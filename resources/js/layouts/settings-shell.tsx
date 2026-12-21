@@ -3,6 +3,7 @@ import {
     ArrowLeft,
     FolderKanban,
     LogOut,
+    Mail,
     ShieldCheck,
     UserRound,
 } from 'lucide-react';
@@ -15,6 +16,7 @@ import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 import { logout } from '@/routes';
 import admins from '@/routes/settings/admins';
+import email from '@/routes/settings/email';
 import profile from '@/routes/settings/profile';
 import projects from '@/routes/settings/projects';
 import type { SharedProps } from '@/types/inertia';
@@ -56,6 +58,13 @@ export function SettingsShell({ children }: SettingsShellProps) {
             href: projects.index().url,
             icon: FolderKanban,
             matches: (p: string) => p.startsWith('/settings/projects'),
+            superAdminOnly: true,
+        },
+        {
+            label: 'Email',
+            href: email.show().url,
+            icon: Mail,
+            matches: (p: string) => p.startsWith('/settings/email'),
             superAdminOnly: true,
         },
     ].filter((item) => !item.superAdminOnly || isSuperAdmin);

@@ -17,6 +17,7 @@ use App\Http\Controllers\Project\RequestsController;
 use App\Http\Controllers\Project\ScheduledTasksController;
 use App\Http\Controllers\Project\UsersController;
 use App\Http\Controllers\Settings\AdminsController;
+use App\Http\Controllers\Settings\EmailController;
 use App\Http\Controllers\Settings\EnvironmentController;
 use App\Http\Controllers\Settings\PasswordController;
 use App\Http\Controllers\Settings\ProfileController;
@@ -57,6 +58,13 @@ Route::middleware(['auth', 'auth.session'])->group(function () {
             Route::delete('/admins/{admin}', [AdminsController::class, 'destroy'])
                 ->whereNumber('admin')
                 ->name('admins.destroy');
+        });
+
+        Route::middleware('can:manage-email')->group(function () {
+            Route::get('/email', [EmailController::class, 'show'])->name('email.show');
+            Route::post('/email/test', [EmailController::class, 'send'])
+                ->middleware('throttle:5,1')
+                ->name('email.test');
         });
 
         Route::middleware('can:manage-projects')->group(function () {
