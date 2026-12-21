@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AppLayout } from '@/layouts/app-layout';
+import { timeAxis, numericTimeAxis, formatBucketTime } from '@/lib/time-axis';
 import { cn } from '@/lib/utils';
 import mailRoutes from '@/routes/projects/mail';
 import type { SharedProps } from '@/types/inertia';
@@ -274,7 +275,7 @@ export default function MailShow({ detail, selectedRange }: Props) {
 
 function MailsCard({ detail }: { detail: Detail }) {
     const data = detail.buckets.map((b) => ({
-        time: formatTime(b.bucket),
+        time: b.bucket,
         Mails: b.count,
     }));
 
@@ -304,10 +305,7 @@ function MailsCard({ detail }: { detail: Detail }) {
                                     fontSize: 10,
                                     fill: 'var(--color-muted-foreground)',
                                 }}
-                                interval={Math.max(
-                                    0,
-                                    Math.floor(data.length / 6),
-                                )}
+                                {...timeAxis(data)}
                             />
                             <YAxis
                                 tick={{
@@ -317,6 +315,7 @@ function MailsCard({ detail }: { detail: Detail }) {
                                 width={28}
                             />
                             <Tooltip
+                                labelFormatter={formatBucketTime}
                                 cursor={{ fill: 'var(--color-muted)' }}
                                 contentStyle={tooltipStyle}
                             />
@@ -418,14 +417,13 @@ function DurationCard({ detail }: { detail: Detail }) {
                             <XAxis
                                 type="number"
                                 dataKey="x"
-                                domain={['dataMin', 'dataMax']}
+                                {...numericTimeAxis(
+                                    detail.buckets.map((b) => b.bucket),
+                                )}
                                 tick={{
                                     fontSize: 10,
                                     fill: 'var(--color-muted-foreground)',
                                 }}
-                                tickFormatter={(value) =>
-                                    formatTime(new Date(value).toISOString())
-                                }
                             />
                             <YAxis
                                 type="number"
@@ -497,13 +495,6 @@ function formatMs(value: number | null): string {
     }
 
     return `${value.toFixed(2)}ms`;
-}
-
-function formatTime(iso: string): string {
-    return new Date(iso).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-    });
 }
 
 function formatStamp(iso: string | null | undefined): string {

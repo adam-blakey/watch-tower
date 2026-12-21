@@ -16,6 +16,7 @@ import { PageHeader } from '@/components/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { AppLayout } from '@/layouts/app-layout';
+import { timeAxis, formatBucketTime } from '@/lib/time-axis';
 import exceptionsRoutes from '@/routes/projects/exceptions';
 import type { SharedProps } from '@/types/inertia';
 
@@ -150,7 +151,7 @@ export default function Dashboard({ stats, selectedRange }: Props) {
 function RequestsPanel({ activity }: { activity: DashboardStats['activity'] }) {
     const { requests, buckets } = activity;
     const data = buckets.map((b) => ({
-        time: formatTime(b.bucket),
+        time: b.bucket,
         success: b.success,
         client_error: b.client_error,
         server_error: b.server_error,
@@ -195,7 +196,7 @@ function RequestsPanel({ activity }: { activity: DashboardStats['activity'] }) {
                                 fontSize: 10,
                                 fill: 'var(--color-muted-foreground)',
                             }}
-                            interval={Math.floor(data.length / 6)}
+                            {...timeAxis(data)}
                         />
                         <YAxis
                             tick={{
@@ -205,6 +206,7 @@ function RequestsPanel({ activity }: { activity: DashboardStats['activity'] }) {
                             width={36}
                         />
                         <Tooltip
+                            labelFormatter={formatBucketTime}
                             cursor={{ fill: 'var(--color-muted)' }}
                             contentStyle={tooltipStyle}
                         />
@@ -236,7 +238,7 @@ function RequestsPanel({ activity }: { activity: DashboardStats['activity'] }) {
 function DurationPanel({ activity }: { activity: DashboardStats['activity'] }) {
     const { duration, buckets } = activity;
     const data = buckets.map((b) => ({
-        time: formatTime(b.bucket),
+        time: b.bucket,
         avg: b.avg_duration,
         p95: b.p95_duration,
     }));
@@ -280,7 +282,7 @@ function DurationPanel({ activity }: { activity: DashboardStats['activity'] }) {
                                 fontSize: 10,
                                 fill: 'var(--color-muted-foreground)',
                             }}
-                            interval={Math.floor(data.length / 6)}
+                            {...timeAxis(data)}
                         />
                         <YAxis
                             tick={{
@@ -291,6 +293,7 @@ function DurationPanel({ activity }: { activity: DashboardStats['activity'] }) {
                             unit="ms"
                         />
                         <Tooltip
+                            labelFormatter={formatBucketTime}
                             contentStyle={tooltipStyle}
                             formatter={(value) =>
                                 value == null
@@ -366,7 +369,7 @@ function ExceptionsPanel({
 
 function JobsPanel({ jobs }: { jobs: DashboardStats['jobs'] }) {
     const data = jobs.buckets.map((b) => ({
-        time: formatTime(b.bucket),
+        time: b.bucket,
         total: b.total,
         failed: b.failed,
     }));
@@ -410,7 +413,7 @@ function JobsPanel({ jobs }: { jobs: DashboardStats['jobs'] }) {
                                 fontSize: 10,
                                 fill: 'var(--color-muted-foreground)',
                             }}
-                            interval={Math.floor(data.length / 6)}
+                            {...timeAxis(data)}
                         />
                         <YAxis
                             tick={{
@@ -420,6 +423,7 @@ function JobsPanel({ jobs }: { jobs: DashboardStats['jobs'] }) {
                             width={36}
                         />
                         <Tooltip
+                            labelFormatter={formatBucketTime}
                             cursor={{ fill: 'var(--color-muted)' }}
                             contentStyle={tooltipStyle}
                         />
@@ -479,13 +483,6 @@ function formatMs(value: number | null): string {
     }
 
     return `${Math.round(value)} ms`;
-}
-
-function formatTime(iso: string): string {
-    return new Date(iso).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-    });
 }
 
 const tooltipStyle = {

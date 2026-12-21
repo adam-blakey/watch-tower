@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AppLayout } from '@/layouts/app-layout';
+import { timeAxis, formatBucketTime } from '@/lib/time-axis';
 import { cn } from '@/lib/utils';
 import exceptions from '@/routes/projects/exceptions';
 import type { SharedProps } from '@/types/inertia';
@@ -354,7 +355,7 @@ function ExceptionRow({ row, slug }: { row: ExceptionRow; slug: string }) {
 function OccurrencesCard({ summary }: { summary: Summary }) {
     const buckets = summary?.buckets ?? [];
     const data = buckets.map((b) => ({
-        time: formatTime(b.bucket),
+        time: b.bucket,
         Handled: b.handled,
         Unhandled: b.unhandled,
     }));
@@ -413,10 +414,7 @@ function OccurrencesCard({ summary }: { summary: Summary }) {
                                     fontSize: 10,
                                     fill: 'var(--color-muted-foreground)',
                                 }}
-                                interval={Math.max(
-                                    0,
-                                    Math.floor(data.length / 6),
-                                )}
+                                {...timeAxis(data)}
                             />
                             <YAxis
                                 tick={{
@@ -426,6 +424,7 @@ function OccurrencesCard({ summary }: { summary: Summary }) {
                                 width={28}
                             />
                             <Tooltip
+                                labelFormatter={formatBucketTime}
                                 cursor={{ fill: 'var(--color-muted)' }}
                                 contentStyle={tooltipStyle}
                             />
@@ -563,13 +562,6 @@ function Stat({
 
 function formatNumber(value: number): string {
     return new Intl.NumberFormat().format(value);
-}
-
-function formatTime(iso: string): string {
-    return new Date(iso).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-    });
 }
 
 function formatRelative(iso: string | null): string {
