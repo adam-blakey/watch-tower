@@ -109,6 +109,7 @@ it('serves every project and settings page over a full demo data set', function 
         'projects' => route('settings.projects.index'),
         'new project' => route('settings.projects.create'),
         'edit project' => route('settings.projects.edit', $project->slug),
+        'email' => route('settings.email.show'),
     ]);
     $this->get(route('home'))->assertRedirect();
 
