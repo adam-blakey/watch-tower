@@ -60,6 +60,20 @@ it('emails again when a resolved issue regresses, but not when an old event arri
     Notification::assertSentTo($this->projectAdmin, IssueRaised::class, fn (IssueRaised $notification) => $notification->isRegression);
 });
 
+it('emails once for each scheduled task that fails, whatever its exit code', function () {
+    $failure = fn (string $task, int $exitCode): string => "Scheduled command ['/usr/bin/php' 'artisan' {$task}] failed with exit code [{$exitCode}].";
+
+    ($this->ingest)('2026-03-01T10:00:00Z', $failure('music:fetch', 1));
+    ($this->ingest)('2026-03-01T11:00:00Z', $failure('blog:generate-responsive-images', 255));
+    ($this->ingest)('2026-03-01T12:00:00Z', $failure('blog:generate-responsive-images', 1));
+
+    Notification::assertSentToTimes($this->projectAdmin, IssueRaised::class, 2);
+    expect(ErrorGroup::where('project_id', $this->project->id)->pluck('total_count', 'first_message')->all())->toBe([
+        $failure('music:fetch', 1) => 1,
+        $failure('blog:generate-responsive-images', 255) => 2,
+    ]);
+});
+
 it('links to the issue and escapes the exception message', function () {
     ($this->ingest)('2026-03-01T10:00:00Z', '<script>alert(1)</script> [click me](https://evil.test) ![x](https://evil.test/x.png)');
 

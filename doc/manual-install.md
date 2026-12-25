@@ -313,7 +313,7 @@ SESSION_DRIVER=redis
 
 ### Mail
 
-Watch Tower emails super admins and each project's admins when a new issue is raised, or when a resolved issue occurs again and is reopened. The emails are queued, so they are only sent while a queue worker runs.
+Watch Tower emails super admins and each project's admins when a new issue is raised, or when a resolved issue occurs again and is reopened. Each scheduled task that fails gets its own issue, and further failures of it send no more emails until that issue is resolved. The emails are queued, so they are only sent while a queue worker runs.
 
 Default is `log` — emails are written to `storage/logs/laravel.log` and nobody receives them. To use SMTP:
 
