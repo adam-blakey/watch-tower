@@ -73,9 +73,6 @@ it('moves each project key to a default production environment that keeps authen
 
     foreach (['pk_before_current', 'pk_before_previous'] as $key) {
         $this->withHeader('Authorization', 'Bearer '.$key)->postJson('/api/agent-auth')->assertOk();
-        $this->withHeader('Authorization', 'Bearer '.$key)
-            ->postJson('/api/ingest', ['events' => [['type' => 'request', 'data' => ['request_id' => 'req-1']]]])
-            ->assertStatus(202);
     }
 
     postNightwatchRecords([], $tokenIssuedBefore)->assertOk();

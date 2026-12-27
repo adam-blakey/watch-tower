@@ -21,11 +21,7 @@ beforeEach(function () {
  */
 function presentApiKey(string $surface, string $key): int
 {
-    $ingestBody = ['events' => [['type' => 'request', 'data' => ['request_id' => 'req-1', 'method' => 'GET', 'uri' => '/users']]]];
-
     return match ($surface) {
-        'ingest' => test()->withHeader('Authorization', 'Bearer '.$key)->postJson('/api/ingest', $ingestBody)->status(),
-        'ingest via X-API-Key' => test()->withHeader('X-API-Key', $key)->postJson('/api/ingest', $ingestBody)->status(),
         'agent-auth' => agentAuth($key)->status(),
         'nightwatch-ingest' => ($auth = agentAuth($key))->status() === 200
             ? ingestWithToken($auth->json('token'))->status()
@@ -48,12 +44,12 @@ function issuedToken(string $key): string
     return agentAuth($key)->assertOk()->json('token');
 }
 
-dataset('key surfaces', ['ingest', 'ingest via X-API-Key', 'agent-auth', 'nightwatch-ingest']);
+dataset('key surfaces', ['agent-auth', 'nightwatch-ingest']);
 
 it('accepts the current key', function (string $surface) {
     Project::factory()->withApiKey('pk_test_current')->create();
 
-    expect(presentApiKey($surface, 'pk_test_current'))->toBeIn([200, 202]);
+    expect(presentApiKey($surface, 'pk_test_current'))->toBe(200);
 })->with('key surfaces');
 
 it('rejects an unknown key', function (string $surface) {
@@ -66,8 +62,8 @@ it('accepts the new key and the previous key during the grace period', function 
     $environment = Project::factory()->withApiKey('pk_test_old')->create()->environments()->sole();
     $newKey = $environment->rotateApiKey(gracePeriodSeconds: 3600);
 
-    expect(presentApiKey($surface, 'pk_test_old'))->toBeIn([200, 202])
-        ->and(presentApiKey($surface, $newKey))->toBeIn([200, 202]);
+    expect(presentApiKey($surface, 'pk_test_old'))->toBe(200)
+        ->and(presentApiKey($surface, $newKey))->toBe(200);
 })->with('key surfaces');
 
 it('rejects the previous key once the grace period has ended', function (string $surface) {
@@ -77,7 +73,7 @@ it('rejects the previous key once the grace period has ended', function (string 
     $this->travel(61)->minutes();
 
     expect(presentApiKey($surface, 'pk_test_old'))->toBe(401)
-        ->and(presentApiKey($surface, $newKey))->toBeIn([200, 202]);
+        ->and(presentApiKey($surface, $newKey))->toBe(200);
 })->with('key surfaces');
 
 it('rejects the previous key at once after a rotation without a grace period', function (string $surface) {
@@ -85,7 +81,7 @@ it('rejects the previous key at once after a rotation without a grace period', f
     $newKey = $environment->rotateApiKey();
 
     expect(presentApiKey($surface, 'pk_test_old'))->toBe(401)
-        ->and(presentApiKey($surface, $newKey))->toBeIn([200, 202]);
+        ->and(presentApiKey($surface, $newKey))->toBe(200);
 })->with('key surfaces');
 
 it('only keeps the key that was current before the latest rotation', function () {
@@ -104,7 +100,7 @@ it('does not authenticate a project that is being deleted', function () {
     $project->forceFill(['deleting_at' => now()])->save();
 
     expect(Environment::findByApiKey('pk_test_current'))->toBeNull()
-        ->and(presentApiKey('ingest', 'pk_test_current'))->toBe(401);
+        ->and(presentApiKey('nightwatch-ingest', 'pk_test_current'))->toBe(401);
 });
 
 it('generates a prefixed key and stores only its hash and display prefix', function () {
@@ -243,14 +239,14 @@ it('stamps the last use of a key and does not rewrite it on every request', func
     expect($environment->fresh()->api_key_last_used_at)->toBeNull();
 
     $firstUse = now();
-    presentApiKey('ingest', 'pk_test_current');
+    presentApiKey('nightwatch-ingest', 'pk_test_current');
 
     expect($environment->fresh()->api_key_last_used_at->equalTo($firstUse))->toBeTrue();
 
     $this->travel(4)->minutes();
     DB::enableQueryLog();
     presentApiKey('agent-auth', 'pk_test_current');
-    presentApiKey('ingest', 'pk_test_current');
+    presentApiKey('nightwatch-ingest', 'pk_test_current');
     $writes = collect(DB::getQueryLog())->filter(fn (array $query) => str_starts_with($query['query'], 'update'));
     DB::disableQueryLog();
 
@@ -269,7 +265,7 @@ it('counts a use of the previous key too', function () {
     $environment = Project::factory()->withApiKey('pk_test_old')->create()->environments()->sole();
     $environment->rotateApiKey(gracePeriodSeconds: 3600);
 
-    presentApiKey('ingest', 'pk_test_old');
+    presentApiKey('nightwatch-ingest', 'pk_test_old');
 
     expect($environment->fresh()->api_key_last_used_at)->not->toBeNull();
 });
@@ -277,7 +273,7 @@ it('counts a use of the previous key too', function () {
 it('does not stamp a key use for a rejected key', function () {
     $environment = Project::factory()->withApiKey('pk_test_current')->create()->environments()->sole();
 
-    presentApiKey('ingest', 'pk_test_unknown');
+    presentApiKey('nightwatch-ingest', 'pk_test_unknown');
 
     expect($environment->fresh()->api_key_last_used_at)->toBeNull();
 });

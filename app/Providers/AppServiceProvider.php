@@ -66,8 +66,8 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Build a per-minute limit that answers 429 in the shape of the endpoint
-     * being throttled. A limit of zero or less disables throttling.
+     * Build a per-minute limit that answers 429 in the shape the Nightwatch
+     * agent expects. A limit of zero or less disables throttling.
      */
     protected function ingestLimit(int $maxAttempts, string $key): Limit
     {
@@ -77,13 +77,11 @@ class AppServiceProvider extends ServiceProvider
 
         return Limit::perMinute($maxAttempts)
             ->by($key)
-            ->response(function (Request $request, array $headers): JsonResponse {
-                $body = $request->routeIs('api.nightwatch.*')
-                    ? ['message' => 'Too many requests', 'stop' => false]
-                    : ['error' => 'Too many requests.'];
-
-                return response()->json($body, 429, $headers);
-            });
+            ->response(fn (Request $request, array $headers): JsonResponse => response()->json(
+                ['message' => 'Too many requests', 'stop' => false],
+                429,
+                $headers,
+            ));
     }
 
     protected function registerRouteBindings(): void

@@ -150,20 +150,15 @@ it('renders the scheduled task detail page for an ingested task', function () {
             ->where('detail.runs.0.duration_ms', 2000));
 });
 
-it('replaces a malformed legacy task hash with the sha1 of the task', function () {
-    Project::factory()->withApiKey('pk_test_task_hash')->create();
+it('replaces a malformed task hash with the sha1 of the task', function () {
+    $project = Project::factory()->create();
     $validHash = str_repeat('AbC123', 6).'abcd';
 
-    $this->withHeader('Authorization', 'Bearer pk_test_task_hash')
-        ->postJson('/api/ingest/sync', [
-            'events' => [
-                ['type' => 'scheduled-task', 'data' => ['task' => 'backup:run', 'task_hash' => 'not-a-valid-hash', 'status' => 'processed']],
-                ['type' => 'scheduled-task', 'data' => ['task' => 'backup:valid', 'task_hash' => $validHash, 'status' => 'processed']],
-                ['type' => 'scheduled-task', 'data' => ['task' => 'backup:none', 'status' => 'processed']],
-            ],
-        ])
-        ->assertOk()
-        ->assertJson(['events_stored' => 3]);
+    storeEvents($project, [
+        ['type' => 'scheduled-task', 'data' => ['task' => 'backup:run', 'task_hash' => 'not-a-valid-hash', 'status' => 'processed']],
+        ['type' => 'scheduled-task', 'data' => ['task' => 'backup:valid', 'task_hash' => $validHash, 'status' => 'processed']],
+        ['type' => 'scheduled-task', 'data' => ['task' => 'backup:none', 'status' => 'processed']],
+    ]);
 
     expect(ScheduledTaskRun::where('task', 'backup:run')->value('task_hash'))->toBe(sha1('backup:run'))
         ->and(ScheduledTaskRun::where('task', 'backup:valid')->value('task_hash'))->toBe($validHash)

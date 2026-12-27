@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\Notification;
 class EventStore
 {
     /**
-     * Every event type the store accepts; shared with the legacy ingest request validation.
+     * Every event type the store accepts.
      *
      * @var list<string>
      */

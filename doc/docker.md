@@ -114,10 +114,10 @@ docker run -d --name watch-tower --restart unless-stopped -p 8080:8080 \
 
 `--restart unless-stopped` matters: if the web server keeps failing to start, the container stops on purpose and the restart policy starts a fresh one. See [Stopping and restarts](#stopping-and-restarts). Plan for about 512 MB of memory for the three processes together.
 
-Check `curl http://localhost:8080/up`, then open the app. There is no sign-up page. Create the first user with the seeder, then log in as `super@admin.test` / `12345678` and change the password straight away. The seeded password is public, so do this before the container is reachable from the internet:
+Check `curl http://localhost:8080/up`, then open the app. There is no sign-up page. Create the first user with your own email and name, then log in. The command asks for a password of at least 12 characters, with upper and lower case letters, a number and a symbol:
 
 ```bash
-docker exec watch-tower php artisan db:seed --class=SuperAdminSeeder --force
+docker exec -it watch-tower php artisan user:add you@example.com "Your Name" --super-admin
 ```
 
 ## Behind a reverse proxy

@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Middleware\AuthenticateIngestRequest;
 use App\Http\Middleware\AuthenticateNightwatchIngest;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RememberProjectFilters;
@@ -33,7 +32,6 @@ return Application::configure(basePath: dirname(__DIR__))
             AddLinkHeadersForPreloadedAssets::using(10),
         ]);
 
-        $middleware->prependToPriorityList(before: ThrottleRequests::class, prepend: AuthenticateIngestRequest::class);
         $middleware->prependToPriorityList(before: ThrottleRequests::class, prepend: AuthenticateNightwatchIngest::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {})->create();

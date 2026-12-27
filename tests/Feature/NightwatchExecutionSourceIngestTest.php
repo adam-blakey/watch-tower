@@ -376,23 +376,18 @@ it('names the trigger of an occurrence without a trace after its file', function
     expect($occurrence->triggeredBy())->toBe(['type' => 'COMMAND', 'label' => 'Example.php']);
 });
 
-it('stores no source from legacy events that send arrays or oversized values', function () {
-    $project = Project::factory()->withApiKey('pk_test_exec_source')->create();
+it('stores no source from events that carry arrays or oversized values', function () {
+    $project = Project::factory()->create();
     $correlationId = (string) Str::uuid();
 
-    $this->withHeader('Authorization', 'Bearer pk_test_exec_source')
-        ->postJson('/api/ingest/sync', [
-            'events' => [
-                ['type' => 'mail', 'data' => ['request_id' => $correlationId, 'class' => 'App\\Mail\\Receipt', 'source_type' => ['x'], 'source_id' => ['y'], 'source_label' => ['z']]],
-                ['type' => 'query', 'data' => ['request_id' => $correlationId, 'sql' => 'select 1', 'source_type' => ['x'], 'source_label' => ['z']]],
-                ['type' => 'exception', 'data' => ['request_id' => $correlationId, 'class' => 'RuntimeException', 'message' => 'Broke', 'source_type' => ['x'], 'source_label' => ['z']]],
-                ['type' => 'cache-event', 'data' => ['request_id' => $correlationId, 'key' => 'users', 'operation' => 'hit', 'source_type' => str_repeat('s', 80), 'source_label' => str_repeat('l', 300)]],
-                ['type' => 'scheduled-task', 'data' => ['task' => 'backup:run', 'status' => 'processed', 'timezone' => ['x'], 'repeat_seconds' => -5, 'without_overlapping' => ['x'], 'memory_peak_kb' => 99_999_999_999]],
-                ['type' => 'command', 'data' => ['command' => 'app:run', 'memory_peak_kb' => ['x']]],
-            ],
-        ])
-        ->assertOk()
-        ->assertJson(['success' => true, 'events_stored' => 6]);
+    storeEvents($project, [
+        ['type' => 'mail', 'data' => ['request_id' => $correlationId, 'class' => 'App\\Mail\\Receipt', 'source_type' => ['x'], 'source_id' => ['y'], 'source_label' => ['z']]],
+        ['type' => 'query', 'data' => ['request_id' => $correlationId, 'sql' => 'select 1', 'source_type' => ['x'], 'source_label' => ['z']]],
+        ['type' => 'exception', 'data' => ['request_id' => $correlationId, 'class' => 'RuntimeException', 'message' => 'Broke', 'source_type' => ['x'], 'source_label' => ['z']]],
+        ['type' => 'cache-event', 'data' => ['request_id' => $correlationId, 'key' => 'users', 'operation' => 'hit', 'source_type' => str_repeat('s', 80), 'source_label' => str_repeat('l', 300)]],
+        ['type' => 'scheduled-task', 'data' => ['task' => 'backup:run', 'status' => 'processed', 'timezone' => ['x'], 'repeat_seconds' => -5, 'without_overlapping' => ['x'], 'memory_peak_kb' => 99_999_999_999]],
+        ['type' => 'command', 'data' => ['command' => 'app:run', 'memory_peak_kb' => ['x']]],
+    ]);
 
     $mail = MailSend::where('project_id', $project->id)->sole();
 

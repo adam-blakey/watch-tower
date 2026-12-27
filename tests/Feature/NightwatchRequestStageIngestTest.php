@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function () {
-    $this->project = Project::factory()->withApiKey('pk_test_stages')->create();
+    $this->project = Project::factory()->create();
     $this->now = CarbonImmutable::now()->subMinutes(5);
     $this->range = TimeRange::fromLabel('1h');
     $this->traceId = (string) Str::uuid();
@@ -48,13 +48,11 @@ function stageIngestRequest(string $traceId, CarbonImmutable $at, array $overrid
     ], $overrides);
 }
 
-function stageSyncRequest(Project $project, string $traceId, array $data): void
+function stageStoreRequest(Project $project, string $traceId, array $data): void
 {
-    test()->withHeader('Authorization', 'Bearer pk_test_stages')
-        ->postJson('/api/ingest/sync', [
-            'events' => [['type' => 'request', 'data' => ['request_id' => $traceId, 'method' => 'GET', 'uri' => '/orders/{order}', ...$data]]],
-        ])
-        ->assertOk();
+    storeEvents($project, [
+        ['type' => 'request', 'data' => ['request_id' => $traceId, 'method' => 'GET', 'uri' => '/orders/{order}', ...$data]],
+    ]);
 }
 
 it('stores the stages, sizes and route details of a request record', function () {
@@ -96,10 +94,10 @@ it('fills the stub trace of an earlier query with the request details', function
         ->and($trace->response_size_bytes)->toBe(2048);
 });
 
-it('keeps the stored details when a legacy request record for the trace carries none', function () {
+it('keeps the stored details when a later request record for the trace carries none', function () {
     postNightwatchRecords([stageIngestRequest($this->traceId, $this->now)], ingestToken($this->project->id))->assertOk();
 
-    stageSyncRequest($this->project, $this->traceId, ['status_code' => 200]);
+    stageStoreRequest($this->project, $this->traceId, ['status_code' => 200]);
 
     $trace = Trace::sole();
 
@@ -109,8 +107,8 @@ it('keeps the stored details when a legacy request record for the trace carries 
         ->and($trace->route_methods)->toBe('GET|HEAD');
 });
 
-it('stores null for array, negative or huge values on the legacy endpoint', function () {
-    stageSyncRequest($this->project, $this->traceId, [
+it('stores null for array, negative or huge values', function () {
+    stageStoreRequest($this->project, $this->traceId, [
         'route_name' => ['x'],
         'route_methods' => [5, ['x']],
         'route_domain' => ['x'],
@@ -208,7 +206,7 @@ it('averages the stages and sizes in the route detail', function () {
 
 it('averages the stages only over requests that carry stage data', function () {
     postNightwatchRecords([stageIngestRequest($this->traceId, $this->now)], ingestToken($this->project->id))->assertOk();
-    stageSyncRequest($this->project, (string) Str::uuid(), ['occurred_at' => $this->now->toIso8601String()]);
+    stageStoreRequest($this->project, (string) Str::uuid(), ['occurred_at' => $this->now->toIso8601String()]);
 
     $detail = (new RequestStats)->routeDetail($this->project, $this->range, new EnvironmentFilter, 'GET', '/orders/{order}');
 
@@ -218,14 +216,14 @@ it('averages the stages only over requests that carry stage data', function () {
         ->and($detail['stages']['terminating'])->toEqualWithDelta(1.0, 0.0001);
 });
 
-it('stores the route methods of a legacy request as an upper-case joined string', function () {
-    stageSyncRequest($this->project, $this->traceId, ['route_methods' => ['get', 'head', '', 5, ['x']]]);
+it('stores the route methods of a request as an upper-case joined string', function () {
+    stageStoreRequest($this->project, $this->traceId, ['route_methods' => ['get', 'head', '', 5, ['x']]]);
 
     expect(Trace::sole()->route_methods)->toBe('GET|HEAD');
 });
 
 it('returns null stages for a route without stage data', function () {
-    stageSyncRequest($this->project, $this->traceId, ['occurred_at' => $this->now->toIso8601String()]);
+    stageStoreRequest($this->project, $this->traceId, ['occurred_at' => $this->now->toIso8601String()]);
 
     $detail = (new RequestStats)->routeDetail($this->project, $this->range, new EnvironmentFilter, 'GET', '/orders/{order}');
 

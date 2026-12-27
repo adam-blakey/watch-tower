@@ -275,24 +275,20 @@ it('keeps the counts when a queued record arrives after the attempt', function (
         ->and($job->dispatched_at)->not->toBeNull();
 });
 
-it('does not let a legacy job record with counts overwrite the counts of an attempt', function () {
-    $project = Project::factory()->withApiKey('pk_test_legacy_job')->create();
+it('does not let a job record with counts overwrite the counts of an attempt', function () {
+    $project = Project::factory()->create();
 
     postNightwatchRecords([locationIngestJobAttempt($this->now, ['lazy_loads' => 4, 'hydrated_models' => 40])], ingestToken($project->id))->assertOk();
 
-    $this->withHeader('Authorization', 'Bearer pk_test_legacy_job')
-        ->postJson('/api/ingest/sync', [
-            'events' => [
-                ['type' => 'job', 'data' => [
-                    'job_id' => '22222222-2222-4222-8222-222222222222',
-                    'class' => 'App\\Jobs\\SendInvoice',
-                    'dispatched_at' => $this->now->subSeconds(5)->toIso8601String(),
-                    'lazy_loads' => 99,
-                    'hydrated_models' => 99,
-                ]],
-            ],
-        ])
-        ->assertOk();
+    storeEvents($project, [
+        ['type' => 'job', 'data' => [
+            'job_id' => '22222222-2222-4222-8222-222222222222',
+            'class' => 'App\\Jobs\\SendInvoice',
+            'dispatched_at' => $this->now->subSeconds(5)->toIso8601String(),
+            'lazy_loads' => 99,
+            'hydrated_models' => 99,
+        ]],
+    ]);
 
     $job = QueueJobRun::sole();
 
@@ -301,19 +297,15 @@ it('does not let a legacy job record with counts overwrite the counts of an atte
         ->and($job->dispatched_at)->not->toBeNull();
 });
 
-it('stores no line for line 0 or a line without a file from the legacy sync endpoint', function () {
-    $project = Project::factory()->withApiKey('pk_test_legacy_line')->create();
+it('stores no line for line 0 or a line without a file', function () {
+    $project = Project::factory()->create();
     $correlationId = (string) Str::uuid();
 
-    $this->withHeader('Authorization', 'Bearer pk_test_legacy_line')
-        ->postJson('/api/ingest/sync', [
-            'events' => [
-                ['type' => 'query', 'data' => ['request_id' => $correlationId, 'sql' => 'select 1', 'file' => 'app/Models/User.php', 'line' => 0]],
-                ['type' => 'query', 'data' => ['request_id' => $correlationId, 'sql' => 'select 2', 'line' => 42]],
-                ['type' => 'query', 'data' => ['request_id' => $correlationId, 'sql' => 'select 3', 'file' => 'app/Models/User.php', 'line' => 42]],
-            ],
-        ])
-        ->assertOk();
+    storeEvents($project, [
+        ['type' => 'query', 'data' => ['request_id' => $correlationId, 'sql' => 'select 1', 'file' => 'app/Models/User.php', 'line' => 0]],
+        ['type' => 'query', 'data' => ['request_id' => $correlationId, 'sql' => 'select 2', 'line' => 42]],
+        ['type' => 'query', 'data' => ['request_id' => $correlationId, 'sql' => 'select 3', 'file' => 'app/Models/User.php', 'line' => 42]],
+    ]);
 
     $queries = TraceQuery::where('project_id', $project->id)->orderBy('sql')->get();
 
@@ -324,38 +316,33 @@ it('stores no line for line 0 or a line without a file from the legacy sync endp
         ->and($queries[2]->line)->toBe(42);
 });
 
-it('drops invalid location and counts from the legacy sync endpoint instead of failing', function () {
-    $project = Project::factory()->withApiKey('pk_test_location')->create();
+it('drops invalid location and counts instead of failing', function () {
+    $project = Project::factory()->create();
     $correlationId = (string) Str::uuid();
 
-    $this->withHeader('Authorization', 'Bearer pk_test_location')
-        ->postJson('/api/ingest/sync', [
-            'events' => [
-                ['type' => 'query', 'data' => [
-                    'request_id' => $correlationId,
-                    'sql' => 'select 1',
-                    'file' => ['app/Models/User.php'],
-                    'line' => -7,
-                    'connection_type' => ['read'],
-                ]],
-                ['type' => 'query', 'data' => [
-                    'request_id' => $correlationId,
-                    'sql' => 'select 2',
-                    'file' => 'app/Models/User.php',
-                    'line' => [3],
-                ]],
-                ['type' => 'request', 'data' => [
-                    'request_id' => $correlationId,
-                    'lazy_loads' => [1],
-                    'hydrated_models' => -4,
-                ]],
-                ['type' => 'command', 'data' => ['command' => 'app:sync', 'lazy_loads' => 'abc', 'hydrated_models' => 1e30]],
-                ['type' => 'scheduled-task', 'data' => ['task' => 'app:prune', 'lazy_loads' => -1, 'hydrated_models' => ['x']]],
-                ['type' => 'job-attempt', 'data' => ['class' => 'App\\Jobs\\SendInvoice', 'lazy_loads' => [1], 'hydrated_models' => -2]],
-            ],
-        ])
-        ->assertOk()
-        ->assertJson(['success' => true, 'events_stored' => 6]);
+    storeEvents($project, [
+        ['type' => 'query', 'data' => [
+            'request_id' => $correlationId,
+            'sql' => 'select 1',
+            'file' => ['app/Models/User.php'],
+            'line' => -7,
+            'connection_type' => ['read'],
+        ]],
+        ['type' => 'query', 'data' => [
+            'request_id' => $correlationId,
+            'sql' => 'select 2',
+            'file' => 'app/Models/User.php',
+            'line' => [3],
+        ]],
+        ['type' => 'request', 'data' => [
+            'request_id' => $correlationId,
+            'lazy_loads' => [1],
+            'hydrated_models' => -4,
+        ]],
+        ['type' => 'command', 'data' => ['command' => 'app:sync', 'lazy_loads' => 'abc', 'hydrated_models' => 1e30]],
+        ['type' => 'scheduled-task', 'data' => ['task' => 'app:prune', 'lazy_loads' => -1, 'hydrated_models' => ['x']]],
+        ['type' => 'job-attempt', 'data' => ['class' => 'App\\Jobs\\SendInvoice', 'lazy_loads' => [1], 'hydrated_models' => -2]],
+    ]);
 
     $queries = TraceQuery::where('project_id', $project->id)->orderBy('sql')->get();
     $trace = Trace::where('correlation_id', $correlationId)->sole();
