@@ -46,14 +46,15 @@ One container runs the web server, the queue worker and the scheduler. Your data
 
 ## 2. Create your login (about 2 minutes)
 
-1. Create the first user:
+1. Create the first user, with your own email and name. The command asks for a password:
 
    ```bash
-   docker exec watch-tower php artisan db:seed --class=SuperAdminSeeder --force
+   docker exec -it watch-tower php artisan user:add you@example.com "Your Name" --super-admin
    ```
 
-2. Open **http://localhost:8080** and log in as `super@admin.test` with password `12345678`.
-3. You land on **Settings > Profile**. Change the email and the password now. The seeded password is public.
+   The password needs at least 12 characters, with upper and lower case letters, a number and a symbol.
+
+2. Open **http://localhost:8080** and log in with that email and password.
 
 ---
 

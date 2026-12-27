@@ -119,13 +119,23 @@ Migrations also create `database/telemetry.sqlite` and `database/logs.sqlite`. T
 >
 > Telemetry and logs use the same MySQL database unless you set `DB_TELEMETRY_*` or `DB_LOGS_*` (see `.env.example`).
 
-### 4.6 (Optional) Seed Demo Data
+### 4.6 Create Your Login
+
+There is no sign-up page. Create the first user with your own email and name. The command asks for a password:
+
+```bash
+php artisan user:add you@example.com "Your Name" --super-admin
+```
+
+### 4.7 (Optional) Seed Demo Data
+
+For local development only. This also creates a super admin, `super@admin.test`, whose password is public, and running it again resets that password. Never run it on an install that others can reach.
 
 ```bash
 php artisan db:seed
 ```
 
-### 4.7 Storage Symlink
+### 4.8 Storage Symlink
 
 For files uploaded via the `public` disk:
 
@@ -133,7 +143,7 @@ For files uploaded via the `public` disk:
 php artisan storage:link
 ```
 
-### 4.8 Build (or run) Frontend Assets
+### 4.9 Build (or run) Frontend Assets
 
 For production-style assets:
 
