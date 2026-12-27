@@ -28,3 +28,7 @@ it('redacts credential headers from ingested requests', function () {
     expect(Trace::where('correlation_id', 'abc-123')->first()->headers)
         ->toBe(['Authorization' => '[redacted]', 'cookie' => '[redacted]', 'accept' => 'text/html']);
 });
+
+it('does not serve files from the private disk', function () {
+    $this->get('/storage/backup.zip')->assertNotFound();
+});
