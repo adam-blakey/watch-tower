@@ -16,7 +16,7 @@ class SecurityHeaders
 
     public function handle(Request $request, Closure $next): Response
     {
-        $isStrict = ! Vite::isRunningHot() && ! $request->is(config('telescope.path').'*');
+        $isStrict = ! Vite::isRunningHot() && ! $this->isTelescope($request);
         $nonce = $isStrict ? Vite::useCspNonce() : null;
 
         $response = $next($request);
@@ -47,5 +47,20 @@ class SecurityHeaders
         }
 
         return $response;
+    }
+
+    /**
+     * Telescope's pages use inline scripts, so they go without the strict policy.
+     */
+    private function isTelescope(Request $request): bool
+    {
+        $domain = config('telescope.domain');
+        $path = trim((string) config('telescope.path'), '/');
+
+        if (! config('telescope.enabled') || ($domain && $request->getHost() !== $domain)) {
+            return false;
+        }
+
+        return $path === '' ? (bool) $domain : $request->is($path, $path.'/*');
     }
 }
