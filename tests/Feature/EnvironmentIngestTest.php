@@ -34,12 +34,14 @@ function nightwatchRequestFrom(string $token, string $traceId): TestResponse
 }
 
 it('stores events sent with an environment key under that environment', function () {
-    $this->withHeader('Authorization', 'Bearer pk_test_staging')->postJson('/api/ingest', ['events' => [
-        ['type' => 'query', 'data' => ['request_id' => 'req-1', 'sql' => 'select 1', 'duration_ms' => 2]],
-        ['type' => 'request', 'data' => ['request_id' => 'req-1', 'method' => 'GET', 'uri' => '/']],
-        ['type' => 'exception', 'data' => ['request_id' => 'req-1', 'class' => 'RuntimeException', 'message' => 'Boom']],
-        ['type' => 'log', 'data' => ['request_id' => 'req-1', 'level' => 'error', 'message' => 'Boom']],
-    ]])->assertStatus(202);
+    $record = ['v' => 1, 'timestamp' => now()->getTimestamp(), 'trace_id' => 'trace-1'];
+
+    postNightwatchRecords([
+        [...$record, 't' => 'query', 'sql' => 'select 1', 'duration' => 2_000],
+        [...$record, 't' => 'request', 'method' => 'GET', 'url' => 'https://app.test/', 'status_code' => 500, 'duration' => 1_000],
+        [...$record, 't' => 'exception', 'class' => 'RuntimeException', 'message' => 'Boom'],
+        [...$record, 't' => 'log', 'level' => 'error', 'message' => 'Boom'],
+    ], environmentToken('pk_test_staging'))->assertOk()->assertJson(['records_queued' => 4]);
 
     expect(Trace::sole()->environment_id)->toBe($this->staging->id)
         ->and(TraceQuery::sole()->environment_id)->toBe($this->staging->id)

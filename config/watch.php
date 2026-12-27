@@ -7,15 +7,15 @@ return [
     | Ingest Limits
     |--------------------------------------------------------------------------
     |
-    | Guards for the ingest endpoints (/api/nightwatch-ingest, /api/ingest and
+    | Guards for the ingest endpoints (/api/nightwatch-ingest and
     | /api/agent-auth). They bound how much work a single request, or a single
     | project, can make the application do.
     |
     | max_decoded_bytes:     Largest request body accepted by the Nightwatch
     |                        ingest endpoint, measured after gzip decoding.
     | max_records:           Most records accepted in one Nightwatch payload.
-    | rate_limit_per_minute: Requests per minute, per project, across the
-    |                        ingest endpoints. 0 disables the limit.
+    | rate_limit_per_minute: Requests per minute, per project, to the Nightwatch
+    |                        ingest endpoint. 0 disables the limit.
     | agent_auth_per_minute: Requests per minute, per client IP, to the
     |                        agent-auth endpoint. 0 disables the limit.
     | max_blob_bytes:        Largest JSON-encoded size of one stored blob

@@ -5,7 +5,6 @@ use App\Models\Organization;
 use App\Models\Project;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -44,7 +43,6 @@ function insertLegacyProject(string $apiKey): string
 }
 
 it('hashes keys that were stored in plain text and drops the plain-text columns', function () {
-    Queue::fake();
     $migration = hashApiKeysMigration();
     environmentsMigration()->down();
     $migration->down();
@@ -68,10 +66,6 @@ it('hashes keys that were stored in plain text and drops the plain-text columns'
     $this->withHeader('Authorization', 'Bearer pk_legacy_known_key')
         ->postJson('/api/agent-auth')
         ->assertOk();
-
-    $this->withHeader('Authorization', 'Bearer pk_legacy_known_key')
-        ->postJson('/api/ingest', ['events' => [['type' => 'request', 'data' => ['request_id' => 'req-1']]]])
-        ->assertStatus(202);
 
     expect(Environment::findByApiKey('pk_legacy_known_key')?->project_id)->toBe($id);
 });

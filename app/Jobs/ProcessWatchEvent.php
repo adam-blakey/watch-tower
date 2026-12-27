@@ -35,7 +35,7 @@ class ProcessWatchEvent implements ShouldQueue
      * Sampling is applied here, in the worker, so an event that is sampled
      * out still costs a queue round trip. The decision depends only on the
      * event and the project's rate, so it could later move before dispatch
-     * (in the ingest controllers) to avoid queueing dropped events at all.
+     * (in the ingest controller) to avoid queueing dropped events at all.
      */
     public function handle(EventStore $store, Sampler $sampler): void
     {

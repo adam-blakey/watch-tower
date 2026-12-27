@@ -323,3 +323,11 @@ it('does not count unauthenticated ingest requests against any project', functio
 
     postNightwatchRecords([], $token)->assertOk();
 });
+
+it('no longer serves the removed ingest endpoints', function (string $uri) {
+    Project::factory()->withApiKey('pk_test_known')->create();
+
+    $this->withHeader('Authorization', 'Bearer pk_test_known')
+        ->postJson($uri, ['events' => [['type' => 'request', 'data' => ['request_id' => 'req-1']]]])
+        ->assertNotFound();
+})->with(['/api/ingest', '/api/ingest/sync']);

@@ -5,6 +5,7 @@ use App\Models\ErrorOccurrence;
 use App\Models\Project;
 use App\Models\Trace;
 use App\Watch\Databases;
+use App\Watch\EventStore;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -103,6 +104,18 @@ function postNightwatchBody(string $body, string $token, bool $gzip = true): Tes
     }
 
     return test()->call('POST', '/api/nightwatch-ingest', [], [], [], $server, $body);
+}
+
+/**
+ * Store events directly, for values the Nightwatch translator would never produce.
+ *
+ * @param  list<array{type: string, data: array<string, mixed>}>  $events
+ */
+function storeEvents(Project $project, array $events): void
+{
+    foreach ($events as $event) {
+        app(EventStore::class)->store($project, $event, $project->environments()->value('id'));
+    }
 }
 
 /**
