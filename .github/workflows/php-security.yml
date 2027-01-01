@@ -62,7 +62,7 @@ jobs:
         persist-credentials: false
 
     - name: Setup PHP
-      uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
       with:
         php-version: '8.4'
         coverage: none
@@ -76,7 +76,7 @@ jobs:
 
     - name: Upload SARIF results to code scanning
       if: ${{ !cancelled() && hashFiles('results.sarif') != '' }}
-      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:
         sarif_file: results.sarif
 
@@ -97,6 +97,6 @@ jobs:
       run: pipx run --spec semgrep==1.189.0 semgrep scan --config p/php --metrics=off --sarif --output semgrep.sarif
 
     - name: Upload SARIF results to code scanning
-      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:
         sarif_file: semgrep.sarif
